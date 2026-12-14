@@ -7,7 +7,7 @@
 ```sh
 sudo apt-get install systemd
 sudo rpm -Uvh ./cus-gost-agent-0.5.0-alt1.x86_64.rpm
-sudo systemd-sysusers /usr/lib/sysusers.d/cus-gost-agent.conf
+sudo systemd-sysusers /lib/sysusers.d/cus-gost-agent.conf
 sudo install -d -m 0750 -o root -g cus-gost-agent /etc/cus-gost-agent
 sudo install -d -m 0700 -o cus-gost-agent -g cus-gost-agent /var/lib/cus-gost-agent
 sudo install -m 0640 -o root -g cus-gost-agent \
