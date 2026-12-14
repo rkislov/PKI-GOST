@@ -28,3 +28,4 @@ cp -a %{desktop_payload}/usr %{buildroot}/
 %{_datadir}/icons/hicolor/48x48/apps/cus-gost.png
 %{_datadir}/icons/hicolor/256x256/apps/cus-gost.png
 %{_datadir}/doc/cus-gost
+%{_datadir}/cus-gost

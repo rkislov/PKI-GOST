@@ -16,6 +16,7 @@ trap 'rm -rf -- "$stage"' EXIT
 
 cp -R "$runtime/runtime" "$runtime/Licenses" "$stage/"
 cp "$root"/licenses/*.txt "$root/LICENSE" "$root/NOTICE" "$stage/Licenses/"
+sh "$root/packaging/stage-public-ca.sh" "$stage/public-ca"
 python3 - "$root/assets" "$stage/cus-gost.ico" <<'PY'
 from pathlib import Path
 import struct

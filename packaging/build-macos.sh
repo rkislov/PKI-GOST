@@ -29,6 +29,7 @@ fi
 cp "$root/licenses/"*.txt "$contents/Resources/Licenses/"
 cp "$root/LICENSE" "$contents/Resources/Licenses/LICENSE.txt"
 cp "$root/NOTICE" "$contents/Resources/Licenses/NOTICE.txt"
+sh "$root/packaging/stage-public-ca.sh" "$contents/Resources/public-ca"
 python3 "$root/packaging/bundle-macos.py" "$brew_prefix" "$contents" "$contents/MacOS/cus-gost" "$version" \
   "$root/assets/cus-gost.png"
 

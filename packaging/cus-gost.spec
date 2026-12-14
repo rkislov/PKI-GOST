@@ -26,6 +26,7 @@ install -Dm0644 cus-gost.desktop %{buildroot}%{_datadir}/applications/cus-gost.d
 install -Dm0644 cus-gost-48.png %{buildroot}%{_datadir}/icons/hicolor/48x48/apps/cus-gost.png
 install -Dm0644 cus-gost-256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/cus-gost.png
 install -Dm0644 -t %{buildroot}%{_docdir}/%{name} *.txt
+install -Dm0644 -t %{buildroot}%{_datadir}/cus-gost/public-ca public-ca/*
 
 %files
 %{_bindir}/cus-gost
@@ -34,3 +35,4 @@ install -Dm0644 -t %{buildroot}%{_docdir}/%{name} *.txt
 %{_datadir}/icons/hicolor/*/apps/cus-gost.png
 %dir %{_docdir}/%{name}
 %{_docdir}/%{name}/*.txt
+%{_datadir}/cus-gost

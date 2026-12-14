@@ -28,6 +28,7 @@ install -m644 "$root"/packaging/headless/*.service "$root"/packaging/headless/*.
   "$root"/packaging/headless/*.example.conf "$root"/packaging/headless/*.example.cfg \
   "$root/docs/deployment.md" "$root/docs/operator.md" "$root/docs/linux-agent.md" \
   "$root/LICENSE" "$root/NOTICE" "$root/licenses/go-gostcrypto.txt" "$root/licenses/go-runtime.txt" "$pkg/"
+sh "$root/packaging/stage-public-ca.sh" "$pkg/public-ca"
 tar -C "$stage" -czf "$stage/rpm/SOURCES/cus-gost-headless-$version.tar.gz" "cus-gost-headless-$version"
 rpmbuild -bb --target "$arch" --buildroot "$stage/buildroot" --define "_topdir $stage/rpm" \
   --define "_rpmdir $out" "$root/packaging/headless/cus-gost-headless.spec"

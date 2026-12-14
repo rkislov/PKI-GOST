@@ -25,6 +25,7 @@ done
 cp "$root/LICENSE" "$pkg/usr/share/doc/cus-gost/copyright"
 cp "$root/NOTICE" "$pkg/usr/share/doc/cus-gost/"
 cp "$root"/licenses/*.txt "$pkg/usr/share/doc/cus-gost/licenses/"
+sh "$root/packaging/stage-public-ca.sh" "$pkg/usr/share/cus-gost/public-ca"
 
 case "$profile" in
   astra18|ubuntu)
