@@ -52,15 +52,16 @@ type window struct {
 		certDetails, certExport, reissue, revoke, crlOnline, crlFile widget
 		presetEdit, presetRequest, presetDelete                      widget
 	}
-	reqFilter, certFilter, certSearch widget
-	checks                            map[[32]byte]checkedCRL
-	crlPending                        chan checkedCRL
-	crlCallback, formCallback         uintptr
-	formChanges                       map[widget]func()
-	requests                          []pki.Request
-	certificates                      []pki.Certificate
-	authorityRefs                     []pki.AuthorityRef
-	syncingAuthority                  bool
+	reqFilter, certFilter, certSearch, presetFilter widget
+	checks                                          map[[32]byte]checkedCRL
+	crlPending                                      chan checkedCRL
+	crlCallback, formCallback                       uintptr
+	formChanges                                     map[widget]func()
+	requests                                        []pki.Request
+	certificates                                    []pki.Certificate
+	authorityRefs                                   []pki.AuthorityRef
+	presetEntries                                   []presetEntry
+	syncingAuthority                                bool
 }
 
 func Run(space *pki.Workspace) error {
@@ -656,11 +657,15 @@ func (w *window) createCA() {
 
 func (w *window) newRequest(preset pki.Preset) {
 	d, box := w.form("Новый запрос PKCS#10", "Создать и сохранить ZIP…")
+	if preset.Name != "" {
+		w.field(box, "Пресет", w.text(preset.Name))
+	}
 	name := w.input(box, "Общее имя (CN)", "")
 	algorithm := w.algorithm(box, preset.Algorithm)
 	eku, cleanup := w.ekuForm(box, pki.DefaultEKU(preset.Profile, preset.ExtendedKeyUsages), preset.SAN)
 	defer cleanup()
 	w.note(box, "ZIP содержит закрытый ключ PKCS#8 и запрос в PEM и DER. Сохраните ZIP в защищённом месте. Приложение хранит только запрос.")
+	created := false
 	w.runForm(d, box, func() error {
 		req, key, err := pki.GenerateRequestWithEKU(w.entryText(name), eku.names(), w.selectedAlgorithm(algorithm), eku.usages())
 		if err != nil {
@@ -681,9 +686,13 @@ func (w *window) newRequest(preset pki.Preset) {
 		if err := w.store.AddRequest(req); err != nil {
 			return fmt.Errorf("ZIP сохранён, но журнал не обновлён. Импортируйте CSR из ZIP: %w", err)
 		}
+		created = true
 		w.setStatus("Ключ и PKCS#10 сохранены в " + filepath.Base(file) + ".")
 		return nil
 	})
+	if !created {
+		return
+	}
 	w.comboSet(w.reqFilter, 0)
 	w.showPage(pageRequests)
 	w.selectRow(w.reqList, w.listRow(w.reqList, 0))

@@ -42,6 +42,10 @@ func TestGTKWindow(t *testing.T) {
 	if err := space.Switch(first); err != nil {
 		t.Fatal(err)
 	}
+	if err := space.SavePreset("", pki.Preset{Name: "Custom TLS", Algorithm: pki.ECDSA,
+		Profile: pki.Server, Days: 30, SAN: "DNS:api.example.test"}); err != nil {
+		t.Fatal(err)
+	}
 	g, err := loadGTK()
 	if err != nil {
 		t.Fatal(err)
@@ -52,6 +56,20 @@ func TestGTKWindow(t *testing.T) {
 	w := newWindow(g, space)
 	w.on(w.win, "destroy", g.quit)
 	w.show(w.win)
+	w.showPage(pageProfiles)
+	w.comboSet(w.presetFilter, 1)
+	w.selectRow(w.presetList, w.listRow(w.presetList, 0))
+	if item, ok := w.selectedPreset(); !ok || item.custom || item.Name != pki.ServicePresets()[0].Name {
+		t.Error("the ready list did not select the visible preset")
+	}
+	if w.isSensitive(w.actions.presetRequest) == 0 || w.isSensitive(w.actions.presetEdit) != 0 || w.isSensitive(w.actions.presetDelete) != 0 {
+		t.Error("a ready profile must allow CSR creation and keep editing disabled")
+	}
+	w.comboSet(w.presetFilter, 2)
+	w.selectRow(w.presetList, w.listRow(w.presetList, 0))
+	if item, ok := w.selectedPreset(); !ok || !item.custom || item.Name != "Custom TLS" || w.isSensitive(w.actions.presetEdit) == 0 {
+		t.Error("the custom list did not select an editable preset")
+	}
 	w.showPage(pageCertificates)
 	w.selectCertificate(cert)
 	if selected, ok := w.certificate(); !ok || selected.Serial != cert.Serial {

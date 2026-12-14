@@ -1,6 +1,6 @@
 Name: cus-gost
 Version: 0.4.0
-Release: alt2
+Release: alt3
 Summary: Local graphical TLS and GOST certificate authority
 License: Apache-2.0
 Group: System/Configuration/Other

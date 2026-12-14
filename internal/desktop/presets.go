@@ -9,6 +9,11 @@ import (
 
 var selectableAlgorithms = []pki.Algorithm{pki.GOST, pki.RSA, pki.ECDSA}
 
+type presetEntry struct {
+	pki.Preset
+	custom bool
+}
+
 func (w *window) algorithm(box widget, selected pki.Algorithm) widget {
 	index := int32(0)
 	for i, value := range selectableAlgorithms {
@@ -40,57 +45,26 @@ func (w *window) defaultPreset(profile pki.Profile) pki.Preset {
 }
 
 func (w *window) addProfilesPage() {
-	page, header := w.page(pageProfiles, "Пресеты выпуска")
-	w.meta("Правила для новых запросов и выпуска сертификатов", header)
-	templates := w.box(0, 12)
-	w.homogeneous(templates, 1)
-	w.pack(page, templates, 0, 0, 0)
-	for _, item := range []struct {
-		profile      pki.Profile
-		title, usage string
-	}{
-		{pki.Client, "TLS-клиент", "Для клиента mTLS. Поле SAN отсутствует."},
-		{pki.Server, "TLS-сервер", "Для сервера TLS. Требуется DNS-имя или IP в SAN."},
-	} {
-		card := w.card(templates, item.title, "profile-card", true)
-		usage := w.note(card, string(item.profile))
-		w.styleClass(usage, "profile-tag")
-		w.meta(item.usage, card)
-		w.action(card, "Новый запрос…", func() { w.newRequest(w.defaultPreset(item.profile)) })
-	}
-	services := pki.ServicePresets()
-	names := make([]string, len(services))
-	for i, preset := range services {
-		names[i] = preset.Name
-	}
-	serviceRow := w.box(0, 8)
-	w.pack(page, serviceRow, 0, 0, 0)
-	w.pack(serviceRow, w.text("Готовые пресеты"), 0, 0, 0)
-	serviceChoice := w.choice(names, 0)
-	w.pack(serviceRow, serviceChoice, 1, 1, 0)
-	w.action(serviceRow, "Новый запрос…", func() {
-		if i := int(w.comboGet(serviceChoice)); i >= 0 && i < len(services) {
-			w.newRequest(services[i])
-		}
-	})
-	heading := w.text("Мои пресеты")
-	w.styleClass(heading, "section-title")
-	w.pack(page, heading, 0, 0, 0)
+	page, _ := w.page(pageProfiles, "Пресеты выпуска")
 	bar := w.box(0, 8)
 	w.pack(page, bar, 0, 0, 0)
-	w.styleClass(w.action(bar, "Создать пресет…", func() { w.editPreset(w.defaultPreset(pki.Server), "") }), "suggested-action")
-	w.actions.presetEdit = w.action(bar, "Изменить…", func() {
+	w.presetFilter = w.choice([]string{"Все пресеты", "Готовые пресеты", "Мои пресеты"}, 0)
+	w.pack(bar, w.presetFilter, 0, 0, 0)
+	w.actions.presetRequest = w.action(bar, "Создать CSR…", func() {
 		if item, ok := w.selectedPreset(); ok {
-			w.editPreset(item, item.Name)
+			w.newRequest(item.Preset)
 		}
 	})
-	w.actions.presetRequest = w.action(bar, "Новый запрос…", func() {
-		if item, ok := w.selectedPreset(); ok {
-			w.newRequest(item)
+	w.styleClass(w.actions.presetRequest, "suggested-action")
+	w.action(bar, "Новый пресет…", func() { w.editPreset(w.defaultPreset(pki.Server), "") })
+	w.actions.presetEdit = w.action(bar, "Изменить…", func() {
+		if item, ok := w.selectedPreset(); ok && item.custom {
+			w.editPreset(item.Preset, item.Name)
 		}
 	})
 	w.actions.presetDelete = w.action(bar, "Удалить…", w.deletePreset)
 	w.presetList = w.makeList(page)
+	w.on(w.presetFilter, "changed", w.refreshPresets)
 	w.onRow(w.presetList, w.updatePresetButtons)
 }
 
@@ -119,7 +93,7 @@ func (w *window) editPreset(item pki.Preset, previous string) {
 
 func (w *window) deletePreset() {
 	item, ok := w.selectedPreset()
-	if !ok {
+	if !ok || !item.custom {
 		return
 	}
 	d, box := w.form("Удалить пресет?", "Удалить")
@@ -134,33 +108,47 @@ func (w *window) deletePreset() {
 	})
 }
 
-func (w *window) selectedPreset() (pki.Preset, bool) {
-	presets := w.space.Presets()
-	if i := w.selection(w.presetList); i >= 0 && i < len(presets) {
-		return presets[i], true
+func (w *window) selectedPreset() (presetEntry, bool) {
+	if i := w.selection(w.presetList); i >= 0 && i < len(w.presetEntries) {
+		return w.presetEntries[i], true
 	}
-	return pki.Preset{}, false
+	return presetEntry{}, false
 }
 
 func (w *window) updatePresetButtons() {
-	_, ok := w.selectedPreset()
-	for _, button := range []widget{w.actions.presetEdit, w.actions.presetRequest, w.actions.presetDelete} {
-		w.sensitive(button, bool32(ok))
-	}
+	item, ok := w.selectedPreset()
+	w.sensitive(w.actions.presetRequest, bool32(ok))
+	w.sensitive(w.actions.presetEdit, bool32(ok && item.custom))
+	w.sensitive(w.actions.presetDelete, bool32(ok && item.custom))
 }
 
 func (w *window) refreshPresets() {
 	w.clearList(w.presetList)
-	presets := w.space.Presets()
-	for _, p := range presets {
+	w.presetEntries = w.presetEntries[:0]
+	filter := w.comboGet(w.presetFilter)
+	if filter != 2 {
+		for _, p := range pki.ServicePresets() {
+			w.presetEntries = append(w.presetEntries, presetEntry{Preset: p})
+		}
+	}
+	if filter != 1 {
+		for _, p := range w.space.Presets() {
+			w.presetEntries = append(w.presetEntries, presetEntry{Preset: p, custom: true})
+		}
+	}
+	for _, p := range w.presetEntries {
 		usages := pki.DefaultEKU(p.Profile, p.ExtendedKeyUsages)
 		info := fmt.Sprintf("%s · %d дн. · %s", p.Algorithm, p.Days, ekuSummary(usages))
 		if p.SAN != "" {
 			info += " · " + p.SAN
 		}
-		w.listItem(w.presetList, p.Name, info, info, fmt.Sprintf("EKU · %d", len(usages)), "neutral")
+		source := "Готовый"
+		if p.custom {
+			source = "Мой пресет"
+		}
+		w.listItem(w.presetList, p.Name, info, info, source, "neutral")
 	}
-	if len(presets) == 0 {
+	if len(w.presetEntries) == 0 {
 		w.emptyRow(w.presetList, "Сохранённых пресетов пока нет.")
 	}
 	w.show(w.presetList)

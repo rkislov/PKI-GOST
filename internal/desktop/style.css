@@ -132,14 +132,6 @@
   border-radius: 12px;
   padding: 15px 18px;
 }
-.profile-card {
-  border-top: 3px solid #398875;
-}
-.profile-tag {
-  color: #215f50;
-  font-family: monospace;
-  font-size: 12px;
-}
 .journal {
   background-color: #fff;
   border: 1px solid @line;
