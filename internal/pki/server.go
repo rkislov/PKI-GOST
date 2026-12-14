@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/hex"
 	"errors"
 	"net"
@@ -102,6 +103,10 @@ func CheckIssued(cert, issuer *x509.Certificate, csr []byte) error {
 
 // ValidatePublishedCRL accepts only current, complete, direct CRLs from the pinned issuer.
 func ValidatePublishedCRL(data []byte, issuer *x509.Certificate) (*x509.RevocationList, error) {
+	return validateIssuerCRL(data, issuer, "")
+}
+
+func validateIssuerCRL(data []byte, issuer *x509.Certificate, point string) (*x509.RevocationList, error) {
 	der, err := objectDER(data, "X509 CRL")
 	if err != nil {
 		return nil, err
@@ -111,11 +116,19 @@ func ValidatePublishedCRL(data []byte, issuer *x509.Certificate) (*x509.Revocati
 		return nil, err
 	}
 	now := nowUTC()
-	if list.Number == nil || list.Number.Sign() <= 0 || list.ThisUpdate.After(now) ||
+	// Some external government CRLs omit the optional CRL number.
+	if (point == "" && list.Number == nil) || (list.Number != nil && list.Number.Sign() <= 0) || list.ThisUpdate.After(now) ||
 		!list.NextUpdate.After(now) || !verifyCRLIssuer(list, issuer) {
 		return nil, errors.New("CRL имеет неверную подпись, номер или срок действия")
 	}
 	for _, ext := range list.Extensions {
+		if point != "" && ext.Id.Equal(oidCRLScope) {
+			var fields []asn1.RawValue
+			if decode(ext.Value, &fields) != nil || len(fields) != 1 || !slices.Contains(pointURIs(fields[0]), point) {
+				return nil, errors.New("список выдан для другой точки распространения")
+			}
+			continue
+		}
 		if ext.Critical || ext.Id.Equal(oidCRLScope) || ext.Id.Equal(oidDeltaCRL) {
 			return nil, errors.New("ожидается полный прямой CRL")
 		}

@@ -2,16 +2,16 @@
 
 Каждый сертификат включён в двух форматах с одинаковым именем файла и расширениями `.der` и `.pem`.
 
-| Файл | Опубликованный сертификат |
-| --- | --- |
-| guc26.cer | http://crl.gosuslugi.ru/cdp/guc2026.crt |
-| guc22.cer | http://crl.gosuslugi.ru/cdp/guc2022.crt |
-| guc21.cer | http://reestr-pki.ru/cdp/guc2021.crt |
-| fk26.cer | http://crl.roskazna.ru/crl/ucfk_2026.crt |
-| fk26-1.cer | http://crl.roskazna.ru/crl/ucfk_2026_1.cer |
-| cbr25.cer | http://crl1.ca.cbr.ru/aucbr-F2F41239BBBBD2F5A5BB37E873CDD17197840033.cer |
-| cbr23.cer | http://crl1.ca.cbr.ru/aucbr-D944F67B23B815C9803690ECFE34B2C5F09652A2.cer |
-| cbr21.cer | http://crl1.ca.cbr.ru/aucbr-E32A8B7149692178FBDE279355947A99E4B04AA4.cer |
+| Имя в пакете | Сертификат | Список отзыва |
+| --- | --- | --- |
+| guc26 | [Скачать](http://crl.gosuslugi.ru/cdp/guc2026.crt) | [Скачать CRL](http://crl.gosuslugi.ru/cdp/guc2026.crl) |
+| guc22 | [Скачать](http://crl.gosuslugi.ru/cdp/guc2022.crt) | [Скачать CRL](http://crl.gosuslugi.ru/cdp/guc2022.crl) |
+| guc21 | [Скачать](http://reestr-pki.ru/cdp/guc2021.crt) | [Скачать CRL](http://reestr-pki.ru/cdp/guc2021.crl) |
+| fk26 | [Скачать](http://crl.roskazna.ru/crl/ucfk_2026.crt) | [Скачать CRL](http://crl.roskazna.ru/crl/ucfk_2026.crl) |
+| fk26-1 | [Скачать](http://crl.roskazna.ru/crl/ucfk_2026_1.cer) | [Скачать CRL](http://crl.roskazna.ru/crl/ucfk_2026_1.crl) |
+| cbr25 | [Скачать](http://crl1.ca.cbr.ru/aucbr-F2F41239BBBBD2F5A5BB37E873CDD17197840033.cer) | [Скачать CRL](http://crl1.ca.cbr.ru/aucbr-F2F41239BBBBD2F5A5BB37E873CDD17197840033.crl) |
+| cbr23 | [Скачать](http://crl1.ca.cbr.ru/aucbr-D944F67B23B815C9803690ECFE34B2C5F09652A2.cer) | [Скачать CRL](http://crl1.ca.cbr.ru/aucbr-D944F67B23B815C9803690ECFE34B2C5F09652A2.crl) |
+| cbr21 | [Скачать](http://crl1.ca.cbr.ru/aucbr-E32A8B7149692178FBDE279355947A99E4B04AA4.cer) | [Скачать CRL](http://crl1.ca.cbr.ru/aucbr-E32A8B7149692178FBDE279355947A99E4B04AA4.crl) |
 
 Публикации ведомств доступны на [ФНС России](https://www.nalog.gov.ru/rn77/related_activities/ucfns/ccenter_res/), [Казначейство России](https://moscow.roskazna.gov.ru/gis/udostoveryayuschiy-centr/kornevye-sertifikaty-i-spiski-annulirovannyh-sertifikatov) и [Банк России](https://cbr.ru/certification_center_br/resursy_udostoveryayuschego_centra/). Установка пакета сохраняет открытые сертификаты в каталоге приложения. Добавление доверия в операционной системе выполняет администратор отдельно.
 

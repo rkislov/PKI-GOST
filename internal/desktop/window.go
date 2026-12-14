@@ -3,6 +3,7 @@ package desktop
 // Код логики интерфейса — Кислов Ефим Романович.
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/x509"
 	_ "embed"
@@ -55,6 +56,11 @@ type window struct {
 	reqFilter, certFilter, certSearch, presetFilter widget
 	checks                                          map[[32]byte]checkedCRL
 	crlPending                                      chan checkedCRL
+	publicLabels                                    map[string]widget
+	publicButtons                                   []widget
+	publicPending                                   chan map[string]string
+	publicCancel                                    context.CancelFunc
+	publicCallback                                  uintptr
 	crlCallback, formCallback                       uintptr
 	formChanges                                     map[widget]func()
 	requests                                        []pki.Request
@@ -77,7 +83,12 @@ func Run(space *pki.Workspace) error {
 	w := newWindow(g, space)
 	w.on(w.win, "destroy", g.quit)
 	w.show(w.win)
+	w.syncPublic(false)
 	g.main()
+	if w.publicPending != nil {
+		w.publicCancel()
+		<-w.publicPending
+	}
 	return nil
 }
 

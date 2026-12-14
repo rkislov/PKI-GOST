@@ -191,6 +191,12 @@ func (w *window) startOnline(cert pki.Certificate, query pki.CRLQuery) {
 	workspace := w.space.ActiveID()
 	go func() {
 		result, err := query.CheckOnline(context.Background())
+		if err != nil {
+			if cached, e := w.space.CheckCachedList(query); e == nil {
+				cached.Source = "сохранённый CRL государственного УЦ"
+				result, err = cached, nil
+			}
+		}
 		done <- checkedCRL{workspace: workspace, cert: cert, result: result, err: err}
 	}()
 	w.timeout(130, w.crlCallback, 0)

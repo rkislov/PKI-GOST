@@ -1,10 +1,12 @@
 package desktop
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"github.com/ebitengine/purego"
 	"path/filepath"
 	"time"
 
@@ -225,8 +227,30 @@ func (w *window) exportAuthorityKey() {
 }
 
 func (w *window) addCatalogPage() {
-	page, header := w.page(pageCatalog, "Справочник УЦ")
-	w.meta("Публичные сертификаты ведомств для просмотра, экспорта и проверки CRL", header)
+	page, header := w.page(pageCatalog, "Государственные УЦ")
+	w.meta("Сертификаты PEM и DER входят в пакет. Ссылки для ручной загрузки CRL доступны в сведениях.", header)
+	w.publicLabels = make(map[string]widget)
+	w.publicButtons = append(w.publicButtons, w.action(page, "Обновить списки отзыва", func() { w.syncPublic(true) }))
+	w.publicCallback = purego.NewCallback(func(uintptr) uintptr {
+		select {
+		case results := <-w.publicPending:
+			w.publicCancel()
+			w.publicPending = nil
+			for addr, label := range w.publicLabels {
+				message := results[addr]
+				if message == "" {
+					message = "Время запроса истекло · загрузите CRL из файла"
+				}
+				w.labelText(label, message)
+			}
+			for _, b := range w.publicButtons {
+				w.sensitive(b, 1)
+			}
+			return 0
+		default:
+			return 1
+		}
+	})
 	scroll := w.scroll(0, 0)
 	w.scrollPolicy(scroll, 2, 1)
 	w.pack(page, scroll, 1, 1, 0)
@@ -245,7 +269,22 @@ func (w *window) addCatalogPage() {
 		label := w.note(stack, ca.Name)
 		w.styleClass(label, "entry-title")
 		w.meta(ca.Edition+" · до "+formatDate(parsed.NotAfter), stack)
+		labelCRL := w.meta("Список отзыва ещё не загружен", stack)
+		w.publicLabels[ca.CRLURL] = labelCRL
 		w.action(row, "Сведения…", func() { w.officialDetails(ca, parsed) })
+		button := w.action(row, "Загрузить CRL…", func() {
+			path := w.chooseFile(w.win, false, "Список отзыва в PEM или DER", "")
+			if path == "" {
+				return
+			}
+			list, err := w.space.ImportList(ca, path)
+			if err != nil {
+				w.showError(err)
+				return
+			}
+			w.labelText(labelCRL, "CRL проверен · до "+list.NextUpdate.Local().Format("02.01.2006 15:04"))
+		})
+		w.publicButtons = append(w.publicButtons, button)
 	}
 }
 
@@ -253,6 +292,8 @@ func (w *window) officialDetails(ca pki.OfficialCA, cert *x509.Certificate) {
 	d, box := w.details(ca.Name)
 	defer w.destroy(d)
 	w.detail(box, "Сертификат", ca.Edition)
+	w.detail(box, "Адрес для скачивания CRL", ca.CRLURL)
+	w.pack(box, w.linkButton(ca.CRLURL, "Скачать список отзыва"), 0, 0, 0)
 	w.detail(box, "Издатель", cert.Issuer.String())
 	w.detail(box, "Серийный номер", cert.SerialNumber.Text(16))
 	w.detail(box, "Отпечаток SHA-256", ca.Fingerprint())
@@ -264,4 +305,21 @@ func (w *window) officialDetails(ca pki.OfficialCA, cert *x509.Certificate) {
 		w.export("Экспорт сертификата", exportFormat{"public-ca.pem", pki.CertificatePEM(ca.DER)},
 			exportFormat{"public-ca.cer", ca.DER})
 	}
+}
+
+func (w *window) syncPublic(force bool) {
+	if w.publicPending != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	done := make(chan map[string]string, 1)
+	w.publicPending, w.publicCancel = done, cancel
+	for _, b := range w.publicButtons {
+		w.sensitive(b, 0)
+	}
+	for _, label := range w.publicLabels {
+		w.labelText(label, "Проверяем CRL…")
+	}
+	go func() { done <- w.space.SyncOfficialLists(ctx, force) }()
+	w.timeout(180, w.publicCallback, 0)
 }
