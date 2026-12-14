@@ -92,7 +92,7 @@
         <thead><tr><th>Объект</th><th>Состояние</th><th>Классы</th></tr></thead>
         <tbody>{{range .Nodes}}<tr>
           <td class="dn">{{.DN}}</td>
-          <td>{{if .Exists}}Доступен{{else}}Не найден{{end}}</td>
+          <td>{{if .Exists}}Доступен{{else}}Не найден или скрыт{{end}}</td>
           <td>{{range .Classes}}<code>{{.}}</code> {{end}}</td>
         </tr>{{end}}</tbody>
       </table></div>

@@ -95,6 +95,8 @@ func search(c *ldap.Conn, base string, scope int, filter string, attrs ...string
 	return r.Entries, nil
 }
 
+var errInvisible = errors.New("объект LDAP недоступен")
+
 func read(c *ldap.Conn, dn string, attrs ...string) (*ldap.Entry, error) {
 	entries, err := search(c, dn, ldap.ScopeBaseObject, "(objectClass=*)", attrs...)
 	if ldap.IsErrorWithCode(err, ldap.LDAPResultNoSuchObject) {
@@ -103,8 +105,11 @@ func read(c *ldap.Conn, dn string, attrs ...string) (*ldap.Entry, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(entries) == 0 {
+		return nil, fmt.Errorf("%w: %s", errInvisible, dn)
+	}
 	if len(entries) != 1 {
-		return nil, fmt.Errorf("объект LDAP недоступен: %s", dn)
+		return nil, fmt.Errorf("неоднозначный ответ LDAP: %s", dn)
 	}
 	return entries[0], nil
 }
@@ -237,7 +242,9 @@ func (d *Client) Inspect() (Inventory, error) {
 	inv := Inventory{Provider: d.config.Provider, BaseDN: d.config.BaseDN}
 	for _, dn := range dns {
 		entry, err := read(c, dn, "objectClass")
-		if err != nil {
+		// A restricted 389 DS bind may get an empty search result for
+		// individual branches. Only inventory may tolerate hidden entries.
+		if err != nil && !errors.Is(err, errInvisible) && !ldap.IsErrorWithCode(err, ldap.LDAPResultInsufficientAccessRights) {
 			return Inventory{}, err
 		}
 		n := Node{DN: dn, Exists: entry != nil}
