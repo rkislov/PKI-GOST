@@ -15,8 +15,8 @@
 Выберите RPM для архитектуры, которую показывает uname -m. Для x86_64:
 
 ~~~sh
-sudo apt-get install libgtk+3 librsvg icon-theme-adwaita icon-theme-hicolor
-sudo rpm -Uvh ./cus-gost-0.4.0-alt1.x86_64.rpm
+sudo apt-get install libgtk+3 librsvg icon-theme-adwaita icon-theme-hicolor fonts-ttf-dejavu
+sudo rpm -Uvh ./cus-gost-0.4.0-alt2.x86_64.rpm
 ~~~
 
 Откройте «Центр Управления Сертификатами ГОСТ (ЦУС-ГОСТ)» в меню графического сеанса или запустите `cus-gost` от своего пользователя. GTK 3 и компоненты темы загружаются из системы. В исполняемый файл статически встроены libcrypto из OpenSSL 3.5.10 и gostprov 3.0.5 для чтения PKCS#12. Установка системного криптопровайдера или настройка openssl.cnf для этого не требуются.

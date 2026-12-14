@@ -1,6 +1,6 @@
 Name: cus-gost
 Version: 0.4.0
-Release: alt1
+Release: alt2
 Summary: Local graphical TLS and GOST certificate authority
 License: Apache-2.0
 Group: System/Configuration/Other
@@ -8,7 +8,7 @@ Source0: %{name}-%{version}.tar.gz
 Provides: edi-ca = %{version}-%{release}
 Obsoletes: edi-ca < %{version}-%{release}
 ExclusiveArch: x86_64 aarch64
-Requires: libgtk+3, librsvg, icon-theme-adwaita, icon-theme-hicolor
+Requires: libgtk+3, librsvg, icon-theme-adwaita, icon-theme-hicolor, fonts-ttf-dejavu
 
 %description
 Desktop console for certificate authorities, PKCS#10 requests, TLS certificates and CRLs.
