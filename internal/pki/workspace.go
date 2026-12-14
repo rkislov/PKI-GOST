@@ -40,12 +40,8 @@ func OpenWorkspace(dir string) (_ *Workspace, result error) {
 		}
 	}()
 	path := filepath.Join(dir, "authorities")
-	if err := os.MkdirAll(path, 0700); err != nil {
+	if err := ensurePrivateDirectory(path); err != nil {
 		return nil, err
-	}
-	info, err := os.Lstat(path)
-	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
-		return nil, errors.New("каталог authorities должен быть закрытым каталогом")
 	}
 	entries, err := os.ReadDir(path)
 	if err != nil {
@@ -149,7 +145,7 @@ func (w *Workspace) add(initialize func(*Store) error) error {
 	var dir string
 	if store.Initialized() {
 		var err error
-		dir, err = os.MkdirTemp(filepath.Join(w.dir, "authorities"), "ca-")
+		dir, err = makeAuthorityDirectory(filepath.Join(w.dir, "authorities"))
 		if err != nil {
 			return err
 		}

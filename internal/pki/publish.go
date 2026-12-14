@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 )
 
 func (s *Store) PublicationDir() string { return s.data.PublicationDir }
@@ -75,18 +74,6 @@ func (s *Store) checkPublicationRoot(dir string) error {
 	return nil
 }
 
-func checkPublicDir(path string) error {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return err
-	}
-	owner, ok := info.Sys().(*syscall.Stat_t)
-	if !info.IsDir() || !ok || owner.Uid != uint32(os.Geteuid()) || info.Mode().Perm()&0022 != 0 {
-		return fmt.Errorf("каталог %s должен принадлежать текущему пользователю и разрешать запись только владельцу", path)
-	}
-	return nil
-}
-
 // Publish updates the public files independently of the already committed CA state.
 func (s *Store) Publish() (result error) {
 	defer func() { s.publicationErr = result }()
@@ -106,14 +93,11 @@ func (s *Store) Publish() (result error) {
 			return err
 		}
 	}
-	issuerDir, err := os.Open(path)
+	issuerDir, err := lockPublication(path)
 	if err != nil {
-		return err
+		return fmt.Errorf("каталог УЦ уже используется для публикации или недоступен: %w", err)
 	}
 	defer issuerDir.Close()
-	if err := syscall.Flock(int(issuerDir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return fmt.Errorf("каталог УЦ уже используется для публикации: %w", err)
-	}
 	if len(s.data.CRL) != 0 {
 		file := filepath.Join(path, "issuer.crl")
 		if existing, err := readFile(file, 32<<20); err == nil {

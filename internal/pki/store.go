@@ -20,7 +20,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -115,18 +114,10 @@ type Store struct {
 }
 
 func Open(dir string) (_ *Store, result error) {
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := ensurePrivateDirectory(dir); err != nil {
 		return nil, err
 	}
-	stat, err := os.Lstat(dir)
-	if err != nil {
-		return nil, err
-	}
-	meta, ok := stat.Sys().(*syscall.Stat_t)
-	if !stat.IsDir() || stat.Mode().Perm()&0077 != 0 || !ok || meta.Uid != uint32(os.Geteuid()) {
-		return nil, errors.New("каталог УЦ должен принадлежать текущему пользователю и иметь права 0700")
-	}
-	lock, err := os.OpenFile(filepath.Join(dir, ".lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
+	lock, err := lockStore(filepath.Join(dir, ".lock"))
 	if err != nil {
 		return nil, err
 	}
@@ -135,11 +126,8 @@ func Open(dir string) (_ *Store, result error) {
 			lock.Close()
 		}
 	}()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return nil, fmt.Errorf("каталог УЦ уже открыт или недоступен: %w", err)
-	}
 	s := &Store{dir: dir, lock: lock}
-	file, err := os.OpenFile(filepath.Join(dir, "state.json"), os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	file, err := openStateFile(filepath.Join(dir, "state.json"))
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
 	}
@@ -147,13 +135,6 @@ func Open(dir string) (_ *Store, result error) {
 		return nil, err
 	}
 	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-		return nil, errors.New("state.json должен быть обычным файлом с правами 0600")
-	}
 	if err := json.NewDecoder(file).Decode(&s.data); err != nil {
 		return nil, fmt.Errorf("прочитать хранилище УЦ: %w", err)
 	}
@@ -188,7 +169,7 @@ func (s *Store) Requests() []Request         { return s.data.Requests }
 func (s *Store) Certificates() []Certificate { return s.data.Certificates }
 
 func (s *Store) commit(next record) error {
-	file, err := os.CreateTemp(s.dir, ".state-*")
+	file, err := createTempFile(s.dir, ".state-", 0600)
 	if err != nil {
 		return err
 	}
@@ -204,18 +185,13 @@ func (s *Store) commit(next record) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	dir, err := os.Open(s.dir)
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	if err := os.Rename(file.Name(), filepath.Join(s.dir, "state.json")); err != nil {
+	if err := replaceFile(file.Name(), filepath.Join(s.dir, "state.json")); err != nil {
 		return err
 	}
 	changed := next.PublicationDir != s.data.PublicationDir ||
 		len(next.Certificates) != len(s.data.Certificates) || !bytes.Equal(next.CRL, s.data.CRL)
 	s.data = next
-	if err := dir.Sync(); err != nil {
+	if err := syncDirectory(s.dir); err != nil {
 		return err
 	}
 	if changed {
@@ -718,15 +694,12 @@ func Save(path string, data []byte) error {
 }
 
 func saveWithMode(path string, data []byte, mode os.FileMode) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".cus-gost-*")
+	f, err := createTempFile(filepath.Dir(path), ".cus-gost-", mode)
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
 	_, writeErr := f.Write(data)
-	if writeErr == nil {
-		writeErr = f.Chmod(mode)
-	}
 	if writeErr == nil {
 		writeErr = f.Sync()
 	}
@@ -737,5 +710,5 @@ func saveWithMode(path string, data []byte, mode os.FileMode) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	return os.Rename(f.Name(), path)
+	return replaceFile(f.Name(), path)
 }

@@ -146,7 +146,7 @@ func TestGTKWindow(t *testing.T) {
 	}
 	cleanup()
 	w.destroy(dialog)
-	g.timeout(120, purego.NewCallback(func(uintptr) int32 {
+	g.timeout(120, purego.NewCallback(func(uintptr) uintptr {
 		w.destroy(w.win)
 		return 0
 	}), 0)

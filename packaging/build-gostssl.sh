@@ -76,7 +76,7 @@ awk '
 mv "$gost/cmake/provider.cmake.static" "$gost/cmake/provider.cmake"
 set --
 if [ -n "${EDI_CA_CMAKE_SYSTEM_PROCESSOR:-}" ]; then
-  set -- -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR="$EDI_CA_CMAKE_SYSTEM_PROCESSOR" \
+  set -- -DCMAKE_SYSTEM_NAME="${EDI_CA_CMAKE_SYSTEM_NAME:-Linux}" -DCMAKE_SYSTEM_PROCESSOR="$EDI_CA_CMAKE_SYSTEM_PROCESSOR" \
     -DADDCARRY_U64=0 -DRELAXED_ALIGNMENT=0
 fi
 PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" PKG_CONFIG_PATH= \

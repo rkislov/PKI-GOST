@@ -12,6 +12,7 @@ import (
 )
 
 var version = "0.5.0-dev"
+var reportDesktopError = func(error) {}
 
 func main() {
 	dir := flag.String("data-dir", "", "каталог рабочей области УЦ")
@@ -30,6 +31,9 @@ func main() {
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "cus-gost:", err)
+		if !*exportTK26 {
+			reportDesktopError(err)
+		}
 		os.Exit(1)
 	}
 }
@@ -51,6 +55,13 @@ func run(dir string) error {
 }
 
 func defaultWorkspace() (string, error) {
+	if runtime.GOOS == "windows" {
+		base, err := os.UserCacheDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(base, "ЦУС-ГОСТ", "Workspace"), nil
+	}
 	if base := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(base) {
 		return workspacePath(filepath.Join(base, "cus-gost"), filepath.Join(base, "edi-ca")), nil
 	}

@@ -90,11 +90,12 @@ func newWindow(g *gtk, space *pki.Workspace) *window {
 		gtk: g, space: space, store: space.Active(), win: g.window(0),
 		checks: make(map[[32]byte]checkedCRL), formChanges: make(map[widget]func()),
 	}
-	w.crlCallback = purego.NewCallback(func(uintptr) int32 { return w.pollCRL() })
-	w.formCallback = purego.NewCallback(func(combo widget, _ uintptr) {
+	w.crlCallback = purego.NewCallback(func(uintptr) uintptr { return uintptr(w.pollCRL()) })
+	w.formCallback = purego.NewCallback(func(combo widget, _ uintptr) uintptr {
 		if apply := w.formChanges[combo]; apply != nil {
 			apply()
 		}
+		return 0
 	})
 	w.size(w.win, 1180, 760)
 	w.styleClass(w.win, "console")
@@ -271,12 +272,12 @@ func (w *window) activateAuthority() {
 }
 
 func (w *window) on(wgt widget, signal string, fn func()) {
-	callback := purego.NewCallback(func(widget, uintptr) { fn() })
+	callback := purego.NewCallback(func(widget, uintptr) uintptr { fn(); return 0 })
 	w.signal(wgt, signal, callback, 0, 0, 0)
 }
 
 func (w *window) onRow(wgt widget, fn func()) {
-	callback := purego.NewCallback(func(widget, widget, uintptr) { fn() })
+	callback := purego.NewCallback(func(widget, widget, uintptr) uintptr { fn(); return 0 })
 	w.signal(wgt, "row-selected", callback, 0, 0, 0)
 }
 

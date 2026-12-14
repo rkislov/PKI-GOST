@@ -8,8 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"syscall"
 )
 
 const maxCertificateBytes = 512 * 1024
@@ -17,7 +15,7 @@ const maxCertificateBytes = 512 * 1024
 var ErrPKCS12File = errors.New("это контейнер PKCS#12 (.pfx/.p12)")
 
 func readFile(path string, limit int64) ([]byte, error) {
-	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	file, err := openReadFile(path)
 	if err != nil {
 		return nil, err
 	}

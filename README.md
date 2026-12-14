@@ -2,13 +2,42 @@
 
 <img src="assets/cus-gost-256.png" alt="Иконка ЦУС-ГОСТ" width="96">
 
-Локальная настольная PKI на Go и GTK 3 для ALT Linux p10 и macOS. В одной рабочей области можно обслуживать несколько УЦ, обрабатывать PKCS#10, выпускать обычные TLS- и ГОСТ-сертификаты, управлять отзывом и сохранять собственные профили выпуска.
+Настольная PKI на Go и GTK 3 для Linux, Windows и macOS. В одной рабочей области можно обслуживать несколько УЦ, обрабатывать PKCS#10, выпускать обычные TLS- и ГОСТ-сертификаты, управлять отзывом и сохранять собственные профили выпуска. Для серверов без графического сеанса предусмотрен веб-интерфейс.
 
 - Автор — Кислов Роман Сергеевич
 - Дизайн и иконка — Кислова Алиса Романовна
 - Код логики интерфейса — Кислов Ефим Романович
 
 Лицензия проекта — [Apache 2.0](LICENSE). Уведомления и лицензии зависимостей приведены в [NOTICE](NOTICE) и [licenses](licenses/).
+
+## Настольные установщики
+
+Пакеты, снимки интерфейсов и контрольные суммы SHA-256 доступны в [релизе 0.5.0](https://github.com/rkislov/PKI-GOST/releases/tag/v0.5.0).
+
+| Система | Архитектура | Пакет |
+| --- | --- | --- |
+| Windows 10 и 11 | x86_64 | `cus-gost-0.5.0-windows-amd64-setup.exe` |
+| Astra Linux Special Edition 1.8 | x86_64 | `cus-gost-0.5.0-astra18-amd64.deb` |
+| Ubuntu 22.04 и 24.04 | x86_64 | `cus-gost-0.5.0-ubuntu-amd64.deb` |
+| РЕД ОС 8 | x86_64 | `cus-gost-0.5.0-1.redos8.x86_64.rpm` |
+| CentOS Stream 9 | x86_64 | `cus-gost-0.5.0-1.centos9.x86_64.rpm` |
+| ALT Linux p10 | x86_64 и aarch64 | `cus-gost-0.5.0-alt1.<архитектура>.rpm` |
+| macOS 27.2 и новее | Apple Silicon | `cus-gost-0.5.0-macos-arm64.pkg` |
+
+В Windows запустите `setup.exe`. Установка выполняется для текущего пользователя, ярлык появляется в меню «Пуск». GTK 3, OpenSSL и провайдер ГОСТ входят в пакет. Установщик выпущен без подписи Authenticode. Рабочая область хранится в `%LOCALAPPDATA%\ЦУС-ГОСТ\Workspace` с ограничениями доступа через ACL Windows.
+
+В Linux используйте команду для своего пакета. После установки откройте «ЦУС-ГОСТ» в меню графического сеанса.
+
+~~~sh
+# Astra Linux SE 1.8
+sudo apt install ./cus-gost-0.5.0-astra18-amd64.deb
+# Ubuntu
+sudo apt install ./cus-gost-0.5.0-ubuntu-amd64.deb
+# РЕД ОС 8
+sudo dnf install ./cus-gost-0.5.0-1.redos8.x86_64.rpm
+# CentOS Stream 9
+sudo dnf install ./cus-gost-0.5.0-1.centos9.x86_64.rpm
+~~~
 
 ## Установка на ALT Linux p10
 
@@ -23,7 +52,7 @@ sudo rpm -Uvh ./cus-gost-0.5.0-alt1.x86_64.rpm
 
 ## Установка на macOS
 
-На Apple Silicon соберите установщик по инструкции ниже и откройте `cus-gost-0.5.0-macos-arm64.pkg`. Приложение появится в «Программах» как «ЦУС-ГОСТ». Установщик включает GTK 3, OpenSSL и провайдер ГОСТ. Homebrew нужен только на машине сборки. Минимальная версия macOS зависит от SDK и используемых сборок библиотек. Текущий пакет требует macOS 27.2 или новее и проверен на 27.2.1.
+На Apple Silicon откройте `cus-gost-0.5.0-macos-arm64.pkg`. Приложение появится в «Программах» как «ЦУС-ГОСТ». Установщик включает GTK 3, OpenSSL и провайдер ГОСТ. Homebrew нужен только на машине сборки. Текущий пакет требует macOS 27.2 или новее и проверен на 27.2.1.
 
 ## Сервер без рабочего стола и Linux-агент
 
@@ -111,6 +140,15 @@ EDI_CA_GOSTSSL_BUILD=./build/gostssl packaging/build-rpm.sh
 ~~~
 
 Пакеты появятся в `dist/<архитектура>/`. Для сборки с уже собранным бинарником задайте EDI_CA_PREBUILT с путём к Linux ELF той же архитектуры, что и окружение rpmbuild.
+
+Для Astra Linux SE, Ubuntu, РЕД ОС и CentOS Stream передайте готовый Linux-бинарник x86_64 со встроенным gostssl скрипту `packaging/build-linux-desktop.sh`. Доступные профили — `astra18`, `ubuntu`, `redos8` и `centos9`. На машине сборки требуется `dpkg-deb` или `rpmbuild` по формату пакета.
+
+Для Windows нужны MinGW-w64 x86_64, NSIS, Python 3.14 и zstd. Подготовьте OpenSSL и gostprov, задав `EDI_CA_OPENSSL_TARGET=mingw64` и `EDI_CA_CMAKE_SYSTEM_NAME=Windows` при вызове `packaging/build-gostssl.sh` с компиляторами MinGW. Затем подготовьте GTK и установщик. Зафиксированные версии и соответствующие исходники GTK входят в архив `cus-gost-windows-gtk-sources.tar` в релизе. [GTK для Windows](https://www.gtk.org/docs/installations/windows).
+
+~~~sh
+python3 packaging/bundle-windows.py ./build/msys-cache ./build/windows-gtk --sources ./build/windows-gtk-sources
+packaging/build-windows.sh ./build/gostssl-win ./build/windows-gtk ./dist
+~~~
 
 ~~~sh
 EDI_CA_TEST_OPENSSL_CONF=/путь/к/gost-engine.cnf go test -count=1 -v ./...

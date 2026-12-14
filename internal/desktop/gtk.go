@@ -101,13 +101,9 @@ type gtk struct {
 }
 
 func loadGTK() (*gtk, error) {
-	library, err := gtkLibrary()
+	lookup, err := gtkLookup()
 	if err != nil {
 		return nil, err
-	}
-	handle, err := purego.Dlopen(library, purego.RTLD_NOW|purego.RTLD_GLOBAL)
-	if err != nil {
-		return nil, fmt.Errorf("загрузить GTK 3 (%s): %w", library, err)
 	}
 	g := new(gtk)
 	for _, binding := range []struct {
@@ -163,7 +159,7 @@ func loadGTK() (*gtk, error) {
 		{&g.screen, "gdk_screen_get_default"}, {&g.applyStyle, "gtk_style_context_add_provider_for_screen"},
 		{&g.free, "g_free"}, {&g.unref, "g_object_unref"},
 	} {
-		symbol, err := purego.Dlsym(handle, binding.symbol)
+		symbol, err := lookup(binding.symbol)
 		if err != nil {
 			return nil, fmt.Errorf("загрузить %s: %w", binding.symbol, err)
 		}
