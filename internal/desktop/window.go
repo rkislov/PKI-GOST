@@ -536,6 +536,10 @@ func (w *window) emptyRow(list widget, message string) {
 
 func (w *window) windowHeading(window widget, title string) {
 	w.title(window, title)
+	// Quartz supplies the native title bar and window controls.
+	if runtime.GOOS == "darwin" {
+		return
+	}
 	bar := w.headerBar()
 	w.headerTitle(bar, title)
 	w.headerClose(bar, 1)
