@@ -1,0 +1,88 @@
+OpenSSL 3.5 provider-only PBE for RFC 9337 / RFC 9548.
+Adapted from gost-engine v3.0.5 patches/pkcs12 (Apache-2.0).
+
+--- a/crypto/evp/digest.c
++++ b/crypto/evp/digest.c
+@@ -969,9 +969,14 @@
+     if (*legacy_nid == -1) /* We found a clash already */
+         return;
+ 
+-    if (legacy_method == NULL)
+-        return;
+-    nid = EVP_MD_nid(legacy_method);
++    if (legacy_method == NULL) {
++        /* Use registered GOST names and OIDs for provider-only PBE. */
++        nid = OBJ_txt2nid(name);
++        if (nid != NID_id_GostR3411_2012_256 && nid != NID_id_GostR3411_2012_512)
++            return;
++    } else {
++        nid = EVP_MD_nid(legacy_method);
++    }
+     if (*legacy_nid != NID_undef && *legacy_nid != nid) {
+         *legacy_nid = -1;
+         return;
+--- a/crypto/evp/evp_enc.c
++++ b/crypto/evp/evp_enc.c
+@@ -1463,6 +1463,14 @@
+         params[0] = OSSL_PARAM_construct_octet_string(OSSL_CIPHER_PARAM_RANDOM_KEY,
+             ptr, sz);
+         break;
++
++    case EVP_CTRL_PBE_PRF_NID:
++        /* Pin the transport profile independently of GOST_PBE_HMAC. */
++        if (!EVP_CIPHER_is_a(ctx->cipher, SN_kuznyechik_ctr_acpkm)
++            && !EVP_CIPHER_is_a(ctx->cipher, SN_magma_ctr_acpkm))
++            return 0;
++        *(int *)ptr = NID_id_tc26_hmac_gost_3411_2012_512;
++        return 1;
+ 
+     case EVP_CTRL_INIT:
+         /*
+@@ -1873,9 +1881,14 @@
+ 
+     if (*legacy_nid == -1) /* We found a clash already */
+         return;
+-    if (legacy_method == NULL)
+-        return;
+-    nid = EVP_CIPHER_get_nid(legacy_method);
++    if (legacy_method == NULL) {
++        /* Use registered GOST names and OIDs for provider-only PBE. */
++        nid = OBJ_txt2nid(name);
++        if (nid != NID_kuznyechik_ctr_acpkm && nid != NID_magma_ctr_acpkm)
++            return;
++    } else {
++        nid = EVP_CIPHER_get_nid(legacy_method);
++    }
+     if (*legacy_nid != NID_undef && *legacy_nid != nid) {
+         *legacy_nid = -1;
+         return;
+--- a/crypto/evp/evp_lib.c
++++ b/crypto/evp/evp_lib.c
+@@ -88,6 +88,13 @@
+         goto err;
+ 
+     cipher = c->cipher;
++    /* RFC 9337 encodes the ACPKM UKM in a SEQUENCE, not a bare IV. */
++    if (cipher->prov != NULL
++        && (EVP_CIPHER_is_a(cipher, SN_kuznyechik_ctr_acpkm)
++            || EVP_CIPHER_is_a(cipher, SN_magma_ctr_acpkm))) {
++        X509_ALGOR alg = { NULL, type };
++        return EVP_CIPHER_CTX_get_algor_params(c, &alg);
++    }
+     /*
+      * For legacy implementations, we detect custom AlgorithmIdentifier
+      * parameter handling by checking if the function pointer
+@@ -159,6 +166,13 @@
+         goto err;
+ 
+     cipher = c->cipher;
++    /* RFC 9337 encodes the ACPKM UKM in a SEQUENCE, not a bare IV. */
++    if (cipher->prov != NULL
++        && (EVP_CIPHER_is_a(cipher, SN_kuznyechik_ctr_acpkm)
++            || EVP_CIPHER_is_a(cipher, SN_magma_ctr_acpkm))) {
++        X509_ALGOR alg = { NULL, type };
++        return EVP_CIPHER_CTX_set_algor_params(c, &alg);
++    }
+     /*
+      * For legacy implementations, we detect custom AlgorithmIdentifier
+      * parameter handling by checking if there the function pointer

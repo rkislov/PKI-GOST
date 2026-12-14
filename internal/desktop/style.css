@@ -1,0 +1,316 @@
+/* Дизайн — Кислова Алиса Романовна. */
+@define-color ink #172c29;
+@define-color quiet #506561;
+@define-color surface #f4f7f4;
+@define-color line #d9e3dc;
+@define-color accent #096953;
+@define-color accent_hover #075342;
+@define-color nav #142d29;
+
+.console, .console-dialog {
+  color: @ink;
+  background-color: @surface;
+  font-size: 14px;
+}
+.console-header {
+  color: @ink;
+  background: #ffffff;
+  border-bottom: 1px solid @line;
+  box-shadow: none;
+  padding: 3px 12px;
+}
+.console-header label.title {
+  font-size: 14px;
+  font-weight: 700;
+}
+.console .console-header button.titlebutton,
+.console-dialog .console-header button.titlebutton {
+  background: transparent;
+  border-color: transparent;
+  padding: 4px;
+}
+.console .console-header button.titlebutton:hover,
+.console-dialog .console-header button.titlebutton:hover {
+  background: #e6efea;
+}
+.rail {
+  color: #eff7f0;
+  background: @nav;
+}
+.context {
+  padding: 12px 16px 3px;
+}
+.rail .rail-label {
+  color: #acc5b9;
+  font-size: 12px;
+  font-weight: 600;
+}
+.console .authority-choice button {
+  color: #eef9f4;
+  background: #233f39;
+  border-color: #486259;
+}
+.console .authority-choice button:hover {
+  background: #2e4d44;
+  border-color: #84a99a;
+}
+.console .authority-choice button:focus {
+  border-color: #b9e8d1;
+}
+.workspace-nav,
+.workspace-nav scrolledwindow,
+.workspace-nav viewport,
+.workspace-nav list {
+  background: @nav;
+  color: #dae9e1;
+  border: none;
+}
+.workspace-nav list {
+  padding: 4px 10px;
+}
+.workspace-nav row {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 4px;
+}
+.workspace-nav row label {
+  color: inherit;
+  font-weight: 600;
+}
+.workspace-nav row:hover {
+  background: #24443c;
+}
+.workspace-nav row:selected,
+.workspace-nav row:selected:hover {
+  color: #ffffff;
+  background: #28604e;
+  border-color: #447a65;
+}
+.page-header {
+  padding: 0 0 12px;
+  border-bottom: 1px solid @line;
+}
+.page-title {
+  color: @ink;
+  font-size: 32px;
+  font-weight: 700;
+}
+.value-title {
+  color: @ink;
+  font-size: 19px;
+  font-weight: 700;
+}
+.section-title {
+  color: @ink;
+  font-size: 16px;
+  font-weight: 700;
+}
+.field-label,
+.muted {
+  color: @quiet;
+}
+.field-label {
+  font-size: 12px;
+  font-weight: 700;
+}
+.fingerprint {
+  font-family: monospace;
+  font-size: 12px;
+}
+.statusbar {
+  background: #eaf0eb;
+  color: @quiet;
+  border-top: 1px solid @line;
+  padding: 7px 24px;
+  font-size: 12px;
+}
+.card,
+.catalog-row {
+  background: #fff;
+  border: 1px solid @line;
+  border-radius: 12px;
+  padding: 15px 18px;
+}
+.profile-card {
+  border-top: 3px solid #398875;
+}
+.profile-tag {
+  color: #215f50;
+  font-family: monospace;
+  font-size: 12px;
+}
+.journal {
+  background-color: #fff;
+  border: 1px solid @line;
+  border-radius: 11px;
+}
+.journal viewport,
+.journal-list {
+  color: @ink;
+  background-color: transparent;
+}
+.journal-list row {
+  color: @ink;
+  border-bottom: 1px solid #ecf0ea;
+}
+.journal-list row:last-child {
+  border-bottom-color: transparent;
+}
+.journal-list row:hover {
+  background-color: #f1f7f3;
+}
+.journal-list row:selected,
+.journal-list row:selected:focus {
+  background-color: #e2f1e8;
+  color: @ink;
+}
+.journal-list row:selected .muted {
+  color: #355e50;
+}
+.entry-row {
+  padding: 8px 13px;
+}
+.entry-title {
+  color: @ink;
+  font-weight: 700;
+}
+.empty-row {
+  color: @quiet;
+  padding: 22px 14px;
+}
+.badge {
+  padding: 4px 9px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.badge.pending {
+  background: #fff0d4;
+  color: #825308;
+}
+.badge.positive {
+  background: #e2f5eb;
+  color: #176140;
+}
+.badge.alert {
+  background: #ffe8ec;
+  color: #a12c43;
+}
+.badge.neutral {
+  background: #e8eeed;
+  color: #3e5a56;
+}
+.console button,
+.console-dialog button {
+  color: @ink;
+  background: #ffffff;
+  border: 1px solid #cbd9d1;
+  border-radius: 8px;
+  padding: 7px 11px;
+  min-height: 19px;
+  font-weight: 600;
+  box-shadow: none;
+  text-shadow: none;
+}
+.console button:hover,
+.console-dialog button:hover {
+  background: #ecf4ee;
+  border-color: #8daaa0;
+}
+.console button:focus,
+.console-dialog button:focus,
+.console entry:focus,
+.console-dialog entry:focus {
+  border-color: #12836a;
+  outline-color: #12836a;
+}
+.console button.suggested-action,
+.console-dialog button.suggested-action {
+  background: @accent;
+  border-color: @accent;
+  color: #ffffff;
+}
+.console button.suggested-action:hover,
+.console-dialog button.suggested-action:hover {
+  background: @accent_hover;
+  border-color: @accent_hover;
+}
+.console button.secondary-accent {
+  background: #e5f2eb;
+  border-color: #b9daca;
+  color: #155e4b;
+}
+.console button.secondary-accent:hover {
+  background: #d9ede1;
+}
+.console button.destructive-action {
+  color: #a52a40;
+}
+.console button:disabled,
+.console-dialog button:disabled {
+  color: #60716b;
+  background: #edf1ed;
+  border-color: #dbe4dc;
+}
+.console entry,
+.console-dialog entry {
+  color: @ink;
+  background: #ffffff;
+  border: 1px solid #cbd9d1;
+  border-radius: 8px;
+  box-shadow: none;
+  padding: 7px 10px;
+}
+.console-dialog .check-alert {
+  background: #fff1f3;
+  border-color: #f3bfcb;
+  color: #782336;
+}
+.console-dialog .check-good {
+  background: #eaf7ef;
+  border-color: #bfe0cd;
+  color: #174e34;
+}
+.console-dialog .check-alert .section-title,
+.console-dialog .check-good .section-title {
+  color: inherit;
+}
+.error-text {
+  color: #a52a40;
+}
+
+
+.console-dialog .eku-editor {
+  padding: 11px 13px;
+}
+.console-dialog .eku-editor checkbutton {
+  color: @ink;
+}
+
+.rail-brand {
+  margin: 20px 16px 0;
+  padding: 0 0 18px;
+  border-bottom: 1px solid #38534b;
+}
+.rail .wordmark {
+  color: #f0faf4;
+  font-size: 24px;
+  font-weight: 800;
+}
+.rail-footer {
+  margin: 0 16px 16px;
+  padding-top: 12px;
+  border-top: 1px solid #38534b;
+}
+.console .rail .about-button {
+  background: transparent;
+  color: #c7ddd1;
+  border-color: transparent;
+}
+.console .rail .about-button:hover,
+.console .rail .about-button:focus {
+  background: #24443c;
+  border-color: #638f7e;
+  color: #fff;
+}

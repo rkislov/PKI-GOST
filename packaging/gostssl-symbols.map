@@ -1,0 +1,4 @@
+{
+    global: _cgo_*; x_cgo_*; crosscall*;
+    local: *;
+};

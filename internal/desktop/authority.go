@@ -1,0 +1,267 @@
+package desktop
+
+import (
+	"crypto/sha256"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"time"
+
+	"github.com/rkislov/PKI-GOST/internal/pki"
+)
+
+func (w *window) addAuthorityPage() {
+	page, header := w.page(pageAuthority, "Управление УЦ")
+	w.caCount = w.meta("", header)
+	bar := w.box(0, 8)
+	w.pack(page, bar, 0, 0, 0)
+	w.styleClass(w.action(bar, "Создать УЦ…", w.createCA), "suggested-action")
+	w.action(bar, "Импорт УЦ…", w.importAuthority)
+	w.action(bar, "Импорт УЦ из PFX…", w.importPFXAuthority)
+
+	scroll := w.scroll(0, 0)
+	w.scrollPolicy(scroll, 2, 1)
+	w.pack(page, scroll, 1, 1, 0)
+	cards := w.box(1, 12)
+	w.add(scroll, cards)
+	current := w.card(cards, "Корневой или подписывающий сертификат", "", false)
+	w.caName = w.note(current, "")
+	w.styleClass(w.caName, "value-title")
+	w.caDetails = w.meta("", current)
+	w.caFingerprint = w.meta("", current)
+	w.styleClass(w.caFingerprint, "fingerprint")
+	w.selectable(w.caFingerprint, 1)
+	actions := w.box(0, 8)
+	w.pack(current, actions, 0, 0, 0)
+	w.actions.chain = w.action(actions, "Экспорт цепочки…", w.exportCA)
+	w.actions.private = w.action(actions, "Экспорт ключа…", w.exportAuthorityKey)
+
+	crl := w.card(cards, "Список отзыва", "", false)
+	w.caCRL = w.note(crl, "")
+	w.styleClass(w.caCRL, "value-title")
+	w.caCRLDate = w.meta("", crl)
+	w.caURL = w.meta("", crl)
+	tools := w.box(0, 8)
+	w.pack(crl, tools, 0, 0, 0)
+	w.actions.refresh = w.action(tools, "Выпустить новый CRL", w.refreshCRL)
+	w.actions.crl = w.action(tools, "Экспорт CRL…", w.exportCRL)
+	w.actions.baseline = w.action(tools, "Импорт исходного CRL…", w.importBaseline)
+	w.actions.crlURL = w.action(tools, "Адрес публикации…", w.editCRLURL)
+
+	publication := w.card(cards, "Автоматическая публикация", "", false)
+	w.publicationStatus = w.note(publication, "")
+	w.publicationPath = w.meta("", publication)
+	w.selectable(w.publicationPath, 1)
+	publicationActions := w.box(0, 8)
+	w.pack(publication, publicationActions, 0, 0, 0)
+	w.actions.publicationSetup = w.action(publicationActions, "Настроить каталог…", w.setupPublication)
+	w.actions.publicationRetry = w.action(publicationActions, "Опубликовать сейчас", w.publishNow)
+}
+
+func (w *window) refreshAuthority() {
+	a := w.store.Authority()
+	count := len(w.space.Authorities())
+	if count == 1 && !w.store.Initialized() {
+		count = 0
+	}
+	w.labelText(w.caCount, fmt.Sprintf("УЦ в рабочей области: %d", count))
+	hint, name, details, fingerprint := "", "УЦ не выбран", "Создайте УЦ или импортируйте сертификат и ключ.", ""
+	list, crlDate, location := "CRL отсутствует", "", ""
+	if w.store.Initialized() {
+		hint, name = a.Algorithm.String(), a.CN
+		details = a.Algorithm.String() + " · действует до " + formatDate(a.NotAfter)
+		if a.Imported {
+			details = "Импортированный УЦ · " + details
+		} else {
+			details = "Самоподписанный корень · " + details
+		}
+		if !a.NotAfter.After(time.Now()) {
+			hint += " · срок истёк"
+		}
+		fingerprint = fmt.Sprintf("SHA-256  %x", sha256.Sum256(a.CertificateDER))
+		if a.CRLNumber > 0 {
+			list = fmt.Sprintf("CRL № %d", a.CRLNumber)
+			crlDate = "Следующий выпуск до " + formatDate(a.CRLNext)
+			if !a.CRLNext.After(time.Now()) {
+				crlDate += " · срок истёк"
+			}
+		} else {
+			crlDate = "Для обслуживания отзыва загрузите исходный CRL издателя."
+		}
+		if a.CRLURL != "" {
+			location = "Публикация: " + a.CRLURL
+		}
+	}
+	w.labelText(w.authorityHint, hint)
+	w.labelText(w.caName, name)
+	w.labelText(w.caDetails, details)
+	w.labelText(w.caFingerprint, fingerprint)
+	w.labelText(w.caCRL, list)
+	w.labelText(w.caCRLDate, crlDate)
+	w.labelText(w.caURL, location)
+	path, err := w.store.PublicationStatus()
+	status := "Каталог публикации не настроен."
+	if path != "" {
+		status = "Открытые ключи, цепочка и доступный CRL опубликованы."
+	}
+	if err != nil {
+		status = "Ошибка публикации. " + err.Error()
+	}
+	w.labelText(w.publicationPath, path)
+	w.labelText(w.publicationStatus, status)
+}
+
+func (w *window) setupPublication() {
+	d, box := w.form("Автоматическая публикация", "Сохранить")
+	path := w.input(box, "Каталог для публичных файлов", w.store.PublicationDir())
+	w.action(box, "Выбрать каталог…", func() {
+		if selected := w.choosePath(d, 2, "Каталог публикации", "Выбрать", ""); selected != "" {
+			w.entrySet(path, selected)
+		}
+	})
+	w.note(box, "В этот каталог попадут CRL, цепочка и открытые ключи данного УЦ. Очистите поле, чтобы отключить публикацию.")
+	w.runForm(d, box, func() error {
+		if err := w.store.SetPublicationDir(w.entryText(path)); err != nil {
+			return err
+		}
+		w.setStatus("Настройки публикации сохранены.")
+		return nil
+	})
+}
+
+func (w *window) publishNow() {
+	err := w.store.Publish()
+	w.refresh()
+	if err != nil {
+		w.showError(err)
+		return
+	}
+	w.setStatus("Публичные файлы УЦ обновлены.")
+}
+
+func (w *window) importAuthority() {
+	d, box := w.form("Импорт подписывающего УЦ", "Импортировать")
+	w.note(box, "Первым в цепочке укажите сертификат, соответствующий закрытому ключу.")
+	cert := w.fileField(d, box, "Сертификат или цепочка PEM / DER")
+	key := w.fileField(d, box, "Закрытый ключ PEM / DER")
+	crl := w.fileField(d, box, "Исходный полный CRL (при наличии)")
+	w.runForm(d, box, func() error {
+		if *cert == "" || *key == "" {
+			return errors.New("выберите сертификат и закрытый ключ УЦ")
+		}
+		if err := w.space.Import(*cert, *key, *crl); err != nil {
+			return err
+		}
+		w.syncAuthorityChoice()
+		w.activateAuthority()
+		w.setStatus("УЦ импортирован.")
+		return nil
+	})
+}
+
+func (w *window) fileField(dialog, parent widget, prompt string) *string {
+	path := new(string)
+	row := w.box(0, 8)
+	description := w.text("Файл не выбран")
+	w.ellipsize(description, 3)
+	w.pack(row, description, 1, 1, 0)
+	w.action(row, "Выбрать файл…", func() {
+		if value := w.chooseFile(dialog, false, prompt, ""); value != "" {
+			*path = value
+			w.labelText(description, filepath.Base(value))
+			w.tooltip(description, value)
+		}
+	})
+	w.field(parent, prompt, row)
+	return path
+}
+
+func (w *window) importBaseline() {
+	path := w.chooseFile(w.win, false, "Импорт исходного CRL", "")
+	if path == "" {
+		return
+	}
+	if err := w.store.ImportBaseline(path); err != nil {
+		w.showError(err)
+		return
+	}
+	w.refresh()
+	w.setStatus("Исходный CRL импортирован. Записи об отзыве сохранены.")
+}
+
+func (w *window) editCRLURL() {
+	d, box := w.form("Адрес публикации CRL", "Сохранить")
+	url := w.input(box, "URL для новых сертификатов", w.store.Authority().CRLURL)
+	w.meta("Укажите HTTPS-адрес файла issuer.crl в каталоге публикации или адрес вашего сервиса выдачи CRL.", box)
+	w.runForm(d, box, func() error {
+		if err := w.store.SetCRLURL(w.entryText(url)); err != nil {
+			return err
+		}
+		w.setStatus("Адрес публикации сохранён.")
+		return nil
+	})
+}
+
+func (w *window) exportAuthorityKey() {
+	d, box := w.form("Экспорт закрытого ключа УЦ", "Выбрать файл…")
+	w.note(box, w.store.Authority().CN)
+	w.note(box, "Ключ будет записан в незашифрованный файл PKCS#8 PEM. Сохраните его в защищённом месте.")
+	w.runForm(d, box, func() error {
+		path := w.chooseFile(d, true, "Экспорт ключа УЦ", "ca-private.key")
+		if path == "" {
+			return nil
+		}
+		key, err := w.store.PrivateKeyPEM()
+		if err != nil {
+			return err
+		}
+		if err := pki.Save(path, key); err != nil {
+			return err
+		}
+		w.setStatus("Ключ экспортирован в " + filepath.Base(path) + ".")
+		return nil
+	})
+}
+
+func (w *window) addCatalogPage() {
+	page, header := w.page(pageCatalog, "Справочник УЦ")
+	w.meta("Публичные сертификаты ведомств для просмотра, экспорта и проверки CRL", header)
+	scroll := w.scroll(0, 0)
+	w.scrollPolicy(scroll, 2, 1)
+	w.pack(page, scroll, 1, 1, 0)
+	contents := w.box(1, 8)
+	w.add(scroll, contents)
+	for _, ca := range pki.OfficialCatalog() {
+		parsed, err := x509.ParseCertificate(ca.DER)
+		if err != nil {
+			continue
+		}
+		row := w.box(0, 12)
+		w.styleClass(row, "catalog-row")
+		w.pack(contents, row, 0, 0, 0)
+		stack := w.box(1, 3)
+		w.pack(row, stack, 1, 1, 0)
+		label := w.note(stack, ca.Name)
+		w.styleClass(label, "entry-title")
+		w.meta(ca.Edition+" · до "+formatDate(parsed.NotAfter), stack)
+		w.action(row, "Сведения…", func() { w.officialDetails(ca, parsed) })
+	}
+}
+
+func (w *window) officialDetails(ca pki.OfficialCA, cert *x509.Certificate) {
+	d, box := w.details(ca.Name)
+	defer w.destroy(d)
+	w.detail(box, "Сертификат", ca.Edition)
+	w.detail(box, "Издатель", cert.Issuer.String())
+	w.detail(box, "Серийный номер", cert.SerialNumber.Text(16))
+	w.detail(box, "Отпечаток SHA-256", ca.Fingerprint())
+	w.detail(box, "Срок действия", formatDate(cert.NotBefore)+" — "+formatDate(cert.NotAfter))
+	w.pack(box, w.linkButton(ca.Source, "Официальный источник"), 0, 0, 0)
+	w.styleClass(w.dialogButton(d, "Экспорт…", 1), "suggested-action")
+	w.show(d)
+	if w.dialogRun(d) == 1 {
+		w.export("Экспорт сертификата", exportFormat{"public-ca.pem", pki.CertificatePEM(ca.DER)},
+			exportFormat{"public-ca.cer", ca.DER})
+	}
+}
