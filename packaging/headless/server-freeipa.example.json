@@ -1,0 +1,31 @@
+{
+  "origin": "https://issue-a.pki.example.org",
+  "root_crl_file": "/etc/cus-gost-server/root.crl",
+  "applicant_group": "cn=pki-applicants,cn=groups,cn=accounts,dc=example,dc=org",
+  "operator_group": "cn=pki-operators,cn=groups,cn=accounts,dc=example,dc=org",
+  "profiles": [
+    {
+      "id": "nginx-rsa",
+      "name": "nginx TLS",
+      "algorithm": "rsa",
+      "usage": "serverAuth",
+      "days": 90
+    },
+    {
+      "id": "mtls-ecdsa",
+      "name": "mTLS клиент",
+      "algorithm": "ecdsa",
+      "usage": "clientAuth",
+      "days": 90
+    }
+  ],
+  "machines": [],
+  "directory": {
+    "provider": "freeipa",
+    "url": "ldaps://ipa.example.org",
+    "base_dn": "dc=example,dc=org",
+    "ca_file": "/etc/cus-gost-server/ldap-ca.pem",
+    "bind_file": "/etc/cus-gost-server/ldap-bind.json",
+    "publication_id": ""
+  }
+}

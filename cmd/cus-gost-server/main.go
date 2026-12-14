@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/rkislov/PKI-GOST/internal/deployment"
+	"github.com/rkislov/PKI-GOST/internal/directory"
 	"github.com/rkislov/PKI-GOST/internal/pki"
 	"github.com/rkislov/PKI-GOST/internal/server"
 )
@@ -30,9 +32,33 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("cus-gost-server: команды serve, issuer-csr, import-issuer, token, root-init, root-sign, root-publish, root-crl и root-revoke")
+		return errors.New("cus-gost-server: команды serve, directory-inspect, issuer-csr, import-issuer, token, root-init, root-sign, root-publish, root-crl и root-revoke")
 	}
 	switch args[0] {
+	case "directory-inspect":
+		flags := flag.NewFlagSet("directory-inspect", flag.ContinueOnError)
+		path := flags.String("config", "/etc/cus-gost-server/server.json", "private configuration")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		var cfg server.Config
+		if err := deployment.ReadPrivateJSON(*path, &cfg); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || cfg.Directory == nil {
+			return errors.New("требуется секция directory")
+		}
+		client, err := directory.New(*cfg.Directory)
+		if err != nil {
+			return err
+		}
+		inv, err := client.Inspect()
+		if err != nil {
+			return err
+		}
+		out := json.NewEncoder(os.Stdout)
+		out.SetIndent("", "  ")
+		return out.Encode(inv)
 	case "serve":
 		return serve(args[1:])
 	case "issuer-csr":
@@ -144,6 +170,8 @@ func serve(args []string) error {
 	defer stop()
 	httpServer := &http.Server{Handler: handler.Handler(), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 20 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 32 << 10}
+	publicationDone := make(chan struct{})
+	go func() { defer close(publicationDone); handler.RunPublication(ctx) }()
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)
@@ -173,6 +201,7 @@ func serve(args []string) error {
 	err = httpServer.Serve(listener)
 	stop()
 	<-stopped
+	<-publicationDone
 	<-shutdownDone
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil

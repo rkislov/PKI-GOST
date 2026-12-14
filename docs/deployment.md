@@ -2,6 +2,8 @@
 
 Инструкция предназначена для администратора инфраструктуры. Серверный пакет устанавливается на Linux с systemd. Интерфейс и ресурсы встроены в отдельный Go-бинарник. Служба принимает HTTP только через локальный Unix-сокет. HTTPS и доменную аутентификацию обслуживает nginx с OAuth2 Proxy и корпоративным OIDC-провайдером.
 
+При использовании ролей Samba AD или FreeIPA и публикации в LDAP примените [настройки доменного каталога](directory.md) до запуска службы.
+
 ## Схема размещения
 
 | Узел | Роль | Материалы |
@@ -51,7 +53,7 @@ cus-gost-server root-publish --data-dir /srv/cus-root/private --out /srv/cus-roo
 
 ```sh
 sudo apt-get install systemd
-sudo rpm -Uvh ./cus-gost-server-0.5.0-alt1.x86_64.rpm
+sudo rpm -Uvh ./cus-gost-server-0.5.0-alt2.x86_64.rpm
 sudo systemd-sysusers /lib/sysusers.d/cus-gost-server.conf
 sudo install -d -m 0700 -o cus-gost-server -g cus-gost-server /var/lib/cus-gost-server
 sudo install -d -m 0750 -o root -g cus-gost-server /etc/cus-gost-server

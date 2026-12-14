@@ -11,6 +11,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/hex"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"log/slog"
 	"math/big"
@@ -24,11 +25,26 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rkislov/PKI-GOST/internal/directory"
 	"github.com/rkislov/PKI-GOST/internal/pki"
 	"github.com/rkislov/PKI-GOST/internal/server"
 )
 
 func TestOfflineRootTwoIssuers(t *testing.T) {
+	testTwoIssuers(t, "")
+}
+
+func TestDirectoryWeb(t *testing.T) {
+	provider := os.Getenv("CUS_TEST_DC")
+	if provider != "samba" && provider != "freeipa" {
+		t.Skip("requires disposable Samba or FreeIPA container")
+	}
+	testTwoIssuers(t, provider)
+}
+
+func testTwoIssuers(t *testing.T, provider string) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	temp := t.TempDir()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	now := time.Now().UTC().Truncate(time.Second)
@@ -134,13 +150,34 @@ func TestOfflineRootTwoIssuers(t *testing.T) {
 		hash := sha256.Sum256([]byte(token))
 		cn := name + ".example.test"
 		result.rootCRLPath = write(name+"-root.crl", rootCRL.Load().([]byte))
-		svc, err := server.New(store, server.Config{
+		settings := server.Config{
 			Origin: result.origin, RootCRLFile: result.rootCRLPath, ApplicantGroup: "/PKI/Applicants", OperatorGroup: "/PKI/Operators",
 			Profiles: []server.Profile{{ID: "web", Name: "nginx TLS", Algorithm: pki.ECDSA, Usage: pki.Server, Days: 30}},
 			Machines: []server.Machine{{Name: name, TokenHash: hex.EncodeToString(hash[:]), CommonName: cn, DNSNames: []string{cn}, Profiles: []string{"web"}}},
-		}, logger)
+		}
+		if provider != "" {
+			cfg := &directory.Config{Provider: provider, PublicationID: fmt.Sprintf("%s-%d", name, time.Now().UnixNano())}
+			suffix := ",cn=Users,dc=pki,dc=test"
+			if provider == "samba" {
+				cfg.BaseDN, cfg.URL = "dc=pki,dc=test", "ldaps://dc.pki.test"
+				cfg.CAFile, cfg.BindFile = "/var/lib/samba/private/tls/ca.pem", "/root/bind.json"
+			} else {
+				cfg.BaseDN, cfg.URL = "dc=idm,dc=test", "ldaps://ipa.idm.test"
+				cfg.CAFile, cfg.BindFile = "/etc/ipa/ca.crt", "/tmp/bind.json"
+				suffix = ",cn=groups,cn=accounts," + cfg.BaseDN
+			}
+			settings.Directory = cfg
+			settings.ApplicantGroup = "cn=pki-applicants" + suffix
+			settings.OperatorGroup = "cn=pki-operators" + suffix
+		}
+		svc, err := server.New(store, settings, logger)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if provider != "" {
+			done := make(chan struct{})
+			go func() { defer close(done); svc.RunPublication(ctx) }()
+			t.Cleanup(func() { <-done })
 		}
 		handler = svc.Handler()
 		close(ready)
@@ -165,7 +202,23 @@ func TestOfflineRootTwoIssuers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req.Header.Set("X-CUS-User", "person")
+		login := "person"
+		if provider != "" {
+			switch group {
+			case "/PKI/Operators":
+				login = "alice"
+			case "/PKI/Applicants":
+				login = "bob"
+			default:
+				login = "unknown"
+			}
+			// Deliberately assert the wrong role to check that LDAP wins.
+			group = "/PKI/Operators"
+			if login == "alice" {
+				group = ""
+			}
+		}
+		req.Header.Set("X-CUS-User", login)
 		req.Header.Set("X-CUS-Groups", group)
 		req.Header.Set("Origin", origin)
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -179,6 +232,46 @@ func TestOfflineRootTwoIssuers(t *testing.T) {
 			t.Fatal(err)
 		}
 		return resp, body
+	}
+	waitPublication := func(n node, number int) {
+		t.Helper()
+		if provider == "" {
+			return
+		}
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			resp, body := action(n, http.MethodGet, "/", "/PKI/Operators", "", nil)
+			if resp.StatusCode == 200 && bytes.Contains(body, []byte("Публикация подтверждена")) && bytes.Contains(body, []byte(fmt.Sprintf("проверен CRL № %d ", number))) {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("publication not verified: %d %s", resp.StatusCode, body)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	if provider != "" {
+		for _, n := range []node{a, b} {
+			waitPublication(n, 1)
+			if resp, _ := action(n, "GET", "/directory", "/PKI/Applicants", "", nil); resp.StatusCode != 403 {
+				t.Fatal("applicant saw inventory")
+			}
+			if resp, body := action(n, "GET", "/directory", "/PKI/Operators", "", nil); resp.StatusCode != 200 || !bytes.Contains(body, []byte("Структура каталога")) {
+				t.Fatal("inventory unavailable")
+			}
+			if resp, _ := action(n, "GET", "/", "", "", nil); resp.StatusCode != 403 {
+				t.Fatal("unknown user accepted")
+			}
+			if resp, body := action(n, "GET", "/", "/PKI/Applicants", "", nil); resp.StatusCode != 200 || bytes.Contains(body, []byte("/directory/publish")) {
+				t.Fatal("applicant view incorrect")
+			}
+			if resp, _ := action(n, "POST", "/directory/publish", "/PKI/Applicants", n.origin, nil); resp.StatusCode != 403 {
+				t.Fatal("applicant may publish")
+			}
+			if resp, _ := action(n, "POST", "/directory/publish", "/PKI/Operators", n.origin, nil); resp.StatusCode != 303 {
+				t.Fatal("operator cannot publish")
+			}
+		}
 	}
 	if err := run("sync", ""); err != nil {
 		t.Fatal(err)
@@ -216,6 +309,20 @@ func TestOfflineRootTwoIssuers(t *testing.T) {
 	if resp, body := action(a, http.MethodPost, "/certificates/"+certA.Serial+"/revoke", "/PKI/Operators", a.origin, url.Values{"reason": {"1"}}); resp.StatusCode != 303 {
 		t.Fatalf("could not revoke: %d %s", resp.StatusCode, body)
 	}
+	if provider != "" {
+		csr, _, err := pki.GenerateRequestWithAlgorithm("app.example.test", pki.Server, "app.example.test", pki.ECDSA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp, body := action(a, "POST", "/requests", "/PKI/Applicants", a.origin, url.Values{"profile": {"web"}, "csr": {string(pki.RequestPEM(csr))}}); resp.StatusCode != 303 {
+			t.Fatalf("CSR rejected %s", body)
+		}
+		if resp, body := action(a, "GET", "/", "/PKI/Applicants", "", nil); resp.StatusCode != 200 || !bytes.Contains(body, []byte("app.example.test")) || bytes.Contains(body, []byte(a.source.Enrollment.CommonName)) {
+			t.Fatal("applicant request isolation failed")
+		}
+	}
+	waitPublication(a, 2)
+	waitPublication(b, 1)
 	if err := run("sync", a.source.Name); err == nil || !strings.Contains(err.Error(), "отозван") {
 		t.Fatalf("agent did not detect leaf revocation: %v", err)
 	}

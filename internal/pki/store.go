@@ -37,6 +37,7 @@ type Names struct {
 
 type Request struct {
 	Owner             string   `json:",omitempty"`
+	OwnerLogin        string   `json:",omitempty"`
 	ExtendedKeyUsages []string `json:",omitempty"`
 	LocallyGenerated  bool     `json:",omitempty"`
 	PresetName        string

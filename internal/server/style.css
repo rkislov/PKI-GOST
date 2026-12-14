@@ -28,3 +28,10 @@ a { color: #075342; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
 td, th { padding: .75rem .55rem; border-bottom: 1px solid #d9e3dc; vertical-align: top; }
 th { background: #f4f7f4; }
+
+.directory { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.15rem; border-left: .3rem solid #096953; }
+.directory h2 { font-size: 1.15rem; margin-bottom: .35rem; }
+.directory span { font-size: .75rem; background: #e0f3e7; color: #075342; padding: .2rem .45rem; border-radius: .35rem; vertical-align: middle; }
+.directory small { font-size: .88rem; }
+section > form:not(.enroll) { justify-items: start; }
+.dn { overflow-wrap: anywhere; max-width: 39rem; }

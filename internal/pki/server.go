@@ -185,3 +185,10 @@ func GenerateIssuerCSR(name string, algorithm Algorithm) (Request, []byte, error
 	encoded, err := x509.MarshalPKCS8PrivateKey(key)
 	return req, pemBytes("PRIVATE KEY", encoded), err
 }
+
+// CanReplacePublishedCRL authenticates the previous DER list even if it has
+// expired. The caller must validate next with ValidatePublishedCRL first.
+func CanReplacePublishedCRL(previous []byte, issuer *x509.Certificate, next *x509.RevocationList) bool {
+	old, err := x509.ParseRevocationList(previous)
+	return err == nil && len(old.Raw) == len(previous) && old.Number != nil && next.Number.Cmp(old.Number) > 0 && !next.ThisUpdate.Before(old.ThisUpdate) && verifyCRLIssuer(old, issuer)
+}

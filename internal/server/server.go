@@ -25,6 +25,7 @@ import (
 	"unicode"
 
 	"github.com/rkislov/PKI-GOST/internal/deployment"
+	"github.com/rkislov/PKI-GOST/internal/directory"
 	"github.com/rkislov/PKI-GOST/internal/pki"
 )
 
@@ -50,21 +51,26 @@ type Machine struct {
 }
 
 type Config struct {
-	Origin         string    `json:"origin"`
-	RootCRLFile    string    `json:"root_crl_file"`
-	ApplicantGroup string    `json:"applicant_group"`
-	OperatorGroup  string    `json:"operator_group"`
-	Profiles       []Profile `json:"profiles"`
-	Machines       []Machine `json:"machines"`
+	Directory      *directory.Config `json:"directory,omitempty"`
+	Origin         string            `json:"origin"`
+	RootCRLFile    string            `json:"root_crl_file"`
+	ApplicantGroup string            `json:"applicant_group"`
+	OperatorGroup  string            `json:"operator_group"`
+	Profiles       []Profile         `json:"profiles"`
+	Machines       []Machine         `json:"machines"`
 }
 
 type principal struct {
+	login    string
 	name     string
 	operator bool
 	machine  *Machine
 }
 
 type Server struct {
+	directory    *directory.Client
+	publish      chan struct{}
+	publication  publicationStatus
 	mu           sync.Mutex
 	store        *pki.Store
 	settings     Config
@@ -118,7 +124,21 @@ func New(store *pki.Store, cfg Config, logger *slog.Logger) (*Server, error) {
 			}
 		}
 	}
-	return &Server{store: store, settings: cfg, profiles: profiles, logger: logger, issuer: issuer, root: root}, nil
+	svc := &Server{store: store, settings: cfg, profiles: profiles, logger: logger, issuer: issuer, root: root}
+	if cfg.Directory != nil {
+		svc.directory, err = directory.New(*cfg.Directory)
+		if err != nil {
+			return nil, err
+		}
+		if err = svc.directory.ValidateRoles(cfg.ApplicantGroup, cfg.OperatorGroup); err != nil {
+			return nil, err
+		}
+		if svc.directory.Enabled() {
+			svc.publish = make(chan struct{}, 1)
+			svc.queuePublication()
+		}
+	}
+	return svc, nil
 }
 
 func (s *Server) verifyRoot() error {
@@ -157,6 +177,12 @@ func identifier(s string) bool {
 func (s *Server) Handler() http.Handler {
 	routes := http.NewServeMux()
 	routes.HandleFunc("GET /{$}", s.web(s.home, false))
+	if s.directory != nil {
+		routes.HandleFunc("GET /directory", s.authorized(s.inventory, true))
+	}
+	if s.directory.Enabled() {
+		routes.HandleFunc("POST /directory/publish", s.web(s.publishForm, true))
+	}
 	routes.HandleFunc("GET /style.css", s.style)
 	routes.HandleFunc("POST /requests", s.web(s.submitForm, false))
 	routes.HandleFunc("POST /requests/{id}/approve", s.web(s.approve, true))
@@ -180,19 +206,18 @@ func (s *Server) Handler() http.Handler {
 type action func(http.ResponseWriter, *http.Request, principal)
 
 func (s *Server) web(fn action, operator bool) http.HandlerFunc {
+	return s.authorized(func(w http.ResponseWriter, r *http.Request, p principal) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		fn(w, r, p)
+	}, operator)
+}
+
+func (s *Server) authorized(fn action, operator bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.Header.Get("X-CUS-User")
 		if name == "" || len(name) > 256 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 			http.Error(w, "требуется доменная авторизация", http.StatusUnauthorized)
-			return
-		}
-		groups := strings.Split(r.Header.Get("X-CUS-Groups"), ",")
-		for i := range groups {
-			groups[i] = strings.TrimSpace(groups[i])
-		}
-		isOperator := slices.Contains(groups, s.settings.OperatorGroup)
-		if !isOperator && (operator || !slices.Contains(groups, s.settings.ApplicantGroup)) {
-			http.Error(w, "нет доступа", http.StatusForbidden)
 			return
 		}
 		if r.Method == http.MethodPost && (r.Header.Get("Origin") != s.settings.Origin ||
@@ -200,10 +225,32 @@ func (s *Server) web(fn action, operator bool) http.HandlerFunc {
 			http.Error(w, "недопустимый источник формы", http.StatusForbidden)
 			return
 		}
+		actor := principal{login: name, name: "domain:" + name}
+		var allowed bool
+		if s.directory != nil {
+			id, err := s.directory.Resolve(name, s.settings.ApplicantGroup, s.settings.OperatorGroup)
+			if err != nil {
+				s.logger.Error("directory lookup failed", "error", err)
+				http.Error(w, "доменная проверка недоступна", http.StatusServiceUnavailable)
+				return
+			}
+			actor.name = "directory:" + id.ID
+			actor.operator = id.Operator
+			allowed = id.ID != ""
+		} else {
+			groups := strings.Split(r.Header.Get("X-CUS-Groups"), ",")
+			for i := range groups {
+				groups[i] = strings.TrimSpace(groups[i])
+			}
+			actor.operator = slices.Contains(groups, s.settings.OperatorGroup)
+			allowed = actor.operator || slices.Contains(groups, s.settings.ApplicantGroup)
+		}
+		if !allowed || (operator && !actor.operator) {
+			http.Error(w, "нет доступа", http.StatusForbidden)
+			return
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, 512<<10)
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		fn(w, r, principal{name: "domain:" + name, operator: isOperator})
+		fn(w, r, actor)
 	}
 }
 
@@ -265,6 +312,9 @@ func (s *Server) add(p principal, profile string, csr []byte) (pki.Request, erro
 		return existing, nil
 	}
 	req.Owner, req.PresetName = p.name, profile
+	if s.directory != nil {
+		req.OwnerLogin = p.login
+	}
 	if err := s.store.AddRequest(req); err != nil {
 		return pki.Request{}, err
 	}
@@ -353,7 +403,7 @@ func (s *Server) RefreshDue() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if time.Until(s.store.Authority().CRLNext) < 24*time.Hour {
-		return s.store.RefreshCRL()
+		return s.refreshAndQueue()
 	}
 	return nil
 }
@@ -389,13 +439,15 @@ func (s *Server) home(w http.ResponseWriter, _ *http.Request, p principal) {
 		}
 	}
 	view := struct {
+		Directory                           *directory.Config
+		Publication                         publicationStatus
 		Name, User, CRLNext, IssuanceStatus string
 		Operator                            bool
 		Profiles                            []Profile
 		Rows                                []row
 		Certificates                        []pki.Certificate
 	}{
-		s.store.Authority().CN, strings.TrimPrefix(p.name, "domain:"),
+		s.settings.Directory, s.publication, s.store.Authority().CN, p.login,
 		s.store.Authority().CRLNext.UTC().Format("2006-01-02 15:04 UTC"),
 		issuanceStatus, p.operator, s.settings.Profiles, rows, certs,
 	}
@@ -441,11 +493,14 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request, p principal) {
 	if err == nil {
 		err = s.store.Revoke(serial, pki.Reason(reason))
 	}
+	if err == nil {
+		s.queuePublication()
+	}
 	s.finish(w, r, p, "revoke", serial, err)
 }
 
 func (s *Server) refresh(w http.ResponseWriter, r *http.Request, p principal) {
-	s.finish(w, r, p, "refresh-crl", "", s.store.RefreshCRL())
+	s.finish(w, r, p, "refresh-crl", "", s.refreshAndQueue())
 }
 
 func (s *Server) download(w http.ResponseWriter, r *http.Request, p principal) {

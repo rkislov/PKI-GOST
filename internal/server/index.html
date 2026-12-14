@@ -12,6 +12,21 @@
     <div>{{.User}}{{if .Operator}} · оператор УЦ{{end}}</div>
   </header>
   <main>
+    {{if and .Operator .Directory}}
+    <section class="directory">
+      <div>
+        <h2>{{if eq .Directory.Provider "samba"}}Samba AD{{else}}FreeIPA{{end}} <span>LDAPS</span></h2>
+        <small><a href="/directory">{{.Directory.BaseDN}} · структура каталога</a></small>
+      </div>
+      {{if .Directory.PublicationID}}
+      <div role="status">
+        <strong>{{if eq .Publication.State "verified"}}Публикация подтверждена{{else if eq .Publication.State "error"}}Ошибка публикации · повтор через 5 мин{{else if eq .Publication.State "running"}}Проверка публикации…{{else}}Публикация в очереди{{end}}</strong>
+        <small>{{.Directory.PublicationID}}{{if .Publication.Number}} · проверен CRL № {{.Publication.Number}} · {{.Publication.Verified}}{{end}}</small>
+      </div>
+      <form method="post" action="/directory/publish"><button class="secondary">Опубликовать в LDAP</button></form>
+      {{else}}<div>Публикация в LDAP отключена</div>{{end}}
+    </section>
+    {{end}}
     <section>
       <h1>Заявки на сертификаты</h1>
       <form method="post" action="/requests" class="enroll">
@@ -26,7 +41,7 @@
       {{if .Rows}}<div class="table"><table>
         <thead><tr><th>Имя и SAN</th><th>Профиль</th><th>Статус</th><th>Действия</th></tr></thead>
         <tbody>{{range .Rows}}<tr>
-          <td><strong>{{.CN}}</strong>{{if .SAN.String}}<small>{{.SAN.String}}</small>{{end}}{{if $.Operator}}<small>{{.Owner}}</small>{{end}}</td>
+          <td><strong>{{.CN}}</strong>{{if .SAN.String}}<small>{{.SAN.String}}</small>{{end}}{{if $.Operator}}<small>{{if .OwnerLogin}}<span title="{{.Owner}}">{{.OwnerLogin}}</span>{{else}}{{.Owner}}{{end}}</small>{{end}}</td>
           <td>{{.PresetName}}</td>
           <td>{{if eq .State "pending"}}На рассмотрении{{else if eq .State "issued"}}Выпущен{{else if eq .State "rejected"}}Отклонён<small>{{.Rejection}}</small>{{else}}Отозван{{end}}</td>
           <td>{{if eq .State "issued"}}<a href="/requests/{{.ID}}/certificate.pem">Скачать PEM</a>{{end}}
@@ -56,3 +71,33 @@
   </main>
 </body>
 </html>
+
+{{define "inventory"}}
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Структура каталога · ЦУС-ГОСТ</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header><strong>ЦУС-ГОСТ</strong><div>{{.BaseDN}}</div></header>
+  <main>
+    <a href="/">← К управлению сертификатами</a>
+    <section>
+      <h1>Структура каталога · {{if eq .Provider "samba"}}Samba AD{{else}}FreeIPA{{end}}</h1>
+      <p>Проверено через LDAPS в режиме чтения. Видимость объектов зависит от прав служебной учётной записи.</p>
+      <div class="table"><table>
+        <thead><tr><th>Объект</th><th>Состояние</th><th>Классы</th></tr></thead>
+        <tbody>{{range .Nodes}}<tr>
+          <td class="dn">{{.DN}}</td>
+          <td>{{if .Exists}}Доступен{{else}}Не найден{{end}}</td>
+          <td>{{range .Classes}}<code>{{.}}</code> {{end}}</td>
+        </tr>{{end}}</tbody>
+      </table></div>
+    </section>
+  </main>
+</body>
+</html>
+{{end}}
