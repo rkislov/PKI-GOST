@@ -1,0 +1,22 @@
+[Unit]
+Description=Fetch and validate CUS-GOST CRLs and certificates
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/cus-gost-agent/agent.json
+
+[Service]
+Type=oneshot
+User=cus-gost-agent
+Group=cus-gost-agent
+ExecStart=/usr/bin/cus-gost-agent sync
+UMask=0077
+StateDirectory=cus-gost-agent
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+TimeoutStartSec=270s

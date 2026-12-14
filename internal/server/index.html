@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ЦУС-ГОСТ · {{.Name}}</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div><strong>ЦУС-ГОСТ</strong><span>{{.Name}}</span></div>
+    <div>{{.User}}{{if .Operator}} · оператор УЦ{{end}}</div>
+  </header>
+  <main>
+    <section>
+      <h1>Заявки на сертификаты</h1>
+      <form method="post" action="/requests" class="enroll">
+        <label>Профиль<select name="profile" required>{{range .Profiles}}<option value="{{.ID}}">{{.Name}} · {{.Algorithm}} · {{.Days}} дн.</option>{{end}}</select></label>
+        <label>Запрос PKCS#10 в PEM<textarea name="csr" rows="5" spellcheck="false" required></textarea></label>
+        <button>Зарегистрировать запрос</button>
+      </form>
+    </section>
+    <section>
+      <h2>{{if .Operator}}Очередь заявок{{else}}Мои заявки{{end}}</h2>
+      {{if .IssuanceStatus}}<p class="warning" role="status">{{.IssuanceStatus}}</p>{{end}}
+      {{if .Rows}}<div class="table"><table>
+        <thead><tr><th>Имя и SAN</th><th>Профиль</th><th>Статус</th><th>Действия</th></tr></thead>
+        <tbody>{{range .Rows}}<tr>
+          <td><strong>{{.CN}}</strong>{{if .SAN.String}}<small>{{.SAN.String}}</small>{{end}}{{if $.Operator}}<small>{{.Owner}}</small>{{end}}</td>
+          <td>{{.PresetName}}</td>
+          <td>{{if eq .State "pending"}}На рассмотрении{{else if eq .State "issued"}}Выпущен{{else if eq .State "rejected"}}Отклонён<small>{{.Rejection}}</small>{{else}}Отозван{{end}}</td>
+          <td>{{if eq .State "issued"}}<a href="/requests/{{.ID}}/certificate.pem">Скачать PEM</a>{{end}}
+            {{if and $.Operator (eq .State "pending")}}<div class="actions">
+              <form method="post" action="/requests/{{.ID}}/approve"><button{{if $.IssuanceStatus}} disabled{{end}}>Выпустить</button></form>
+              <form method="post" action="/requests/{{.ID}}/reject"><input name="reason" placeholder="Причина отклонения" aria-label="Причина отклонения" maxlength="250" required><button class="secondary">Отклонить</button></form>
+            </div>{{end}}</td>
+        </tr>{{end}}</tbody>
+      </table></div>{{else}}<p>Заявок пока нет.</p>{{end}}
+    </section>
+    {{if .Operator}}<section>
+      <h2>Выданные сертификаты</h2>
+      {{if .Certificates}}<div class="table"><table>
+        <thead><tr><th>Имя</th><th>Серийный номер</th><th>Срок до (UTC)</th><th>Отзыв</th></tr></thead>
+        <tbody>{{range .Certificates}}<tr><td>{{.CN}}</td><td><code>{{.Serial}}</code></td><td>{{.NotAfter.Format "2006-01-02"}}</td>
+          <td>{{if .RevokedAt.IsZero}}<form method="post" action="/certificates/{{.Serial}}/revoke" class="actions">
+            <select name="reason" aria-label="Причина отзыва"><option value="0">Без указания</option><option value="1">Компрометация ключа</option><option value="4">Замена</option><option value="5">Прекращение работы</option></select><button class="secondary">Отозвать</button>
+          </form>{{else}}Отозван{{end}}</td></tr>{{end}}</tbody>
+      </table></div>{{else}}<p>Выпусков пока нет.</p>{{end}}
+    </section>{{end}}
+    <section>
+      <h2>Публикации УЦ</h2>
+      <p class="actions"><a href="/pki/chain.pem">Цепочка УЦ (PEM)</a><a href="/pki/issuer.crl">Список отзыва (DER)</a></p>
+      <p>Следующее обновление до {{.CRLNext}}.</p>
+      {{if .Operator}}<form method="post" action="/crl"><button class="secondary">Выпустить новый CRL</button></form>{{end}}
+    </section>
+  </main>
+</body>
+</html>

@@ -141,6 +141,10 @@ func generateStandardRequest(cn string, san Names, algorithm Algorithm, usages [
 }
 
 func issueRoot(cn string, algorithm Algorithm, serial *big.Int, from, until time.Time) ([]byte, []byte, error) {
+	return issueRootWithPathLen(cn, algorithm, serial, from, until, 0)
+}
+
+func issueRootWithPathLen(cn string, algorithm Algorithm, serial *big.Int, from, until time.Time, pathLen int) ([]byte, []byte, error) {
 	subject, err := subjectName(cn)
 	if err != nil {
 		return nil, nil, err
@@ -151,7 +155,7 @@ func issueRoot(cn string, algorithm Algorithm, serial *big.Int, from, until time
 			return nil, nil, err
 		}
 		der, err := issueCertificate(subject, subject, key.public, key.public, serial, from, until,
-			key.private, true, nil, Names{}, "")
+			key.private, pathLen, nil, Names{}, "")
 		return der, key.private, err
 	}
 	key, err := standardKey(algorithm)
@@ -160,7 +164,7 @@ func issueRoot(cn string, algorithm Algorithm, serial *big.Int, from, until time
 	}
 	cert := &x509.Certificate{
 		SerialNumber: serial, Subject: pkix.Name{CommonName: strings.TrimSpace(cn)},
-		NotBefore: from, NotAfter: until, IsCA: true, BasicConstraintsValid: true, MaxPathLenZero: true,
+		NotBefore: from, NotAfter: until, IsCA: true, BasicConstraintsValid: true, MaxPathLen: pathLen, MaxPathLenZero: pathLen == 0,
 		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, cert, cert, key.Public(), key)
@@ -213,7 +217,7 @@ func issueLeaf(data record, parsed *x509.CertificateRequest, public publicKeyInf
 			return nil, err
 		}
 		return issueCertificate(asn1.RawValue{FullBytes: parsed.RawSubject}, issuer, public, issuerKey, serial, from,
-			until, data.Private, false, usages, san, data.CRLURL)
+			until, data.Private, -1, usages, san, data.CRLURL)
 	}
 	issuer, key, err := standardIssuer(data)
 	if err != nil {

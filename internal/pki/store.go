@@ -37,6 +37,7 @@ type Names struct {
 }
 
 type Request struct {
+	Owner             string   `json:",omitempty"`
 	ExtendedKeyUsages []string `json:",omitempty"`
 	LocallyGenerated  bool     `json:",omitempty"`
 	PresetName        string
@@ -77,6 +78,7 @@ type Reason int
 const (
 	Unspecified          Reason = 0
 	KeyCompromise        Reason = 1
+	CACompromise         Reason = 2
 	AffiliationChanged   Reason = 3
 	Superseded           Reason = 4
 	CessationOfOperation Reason = 5
@@ -98,6 +100,7 @@ type Authority struct {
 type record struct {
 	Authority
 	PublicationDir string `json:",omitempty"`
+	OfflineCRLDays int    `json:",omitempty"`
 	Baseline       []pkix.RevokedCertificate
 	Private        []byte
 	Requests       []Request
@@ -508,6 +511,9 @@ func (s *Store) Issue(req Request, profile Profile, sanText string, days int, pr
 }
 
 func (s *Store) IssueWithEKU(req Request, sanText string, days int, previous string, usages []string) (Certificate, error) {
+	if s.data.OfflineCRLDays != 0 {
+		return Certificate{}, errors.New("автономный корень выпускает только сертификаты выпускающих УЦ")
+	}
 	if !s.Initialized() {
 		return Certificate{}, errors.New("сначала создайте УЦ")
 	}
@@ -597,6 +603,10 @@ func (s *Store) IssueWithEKU(req Request, sanText string, days int, previous str
 func (s *Store) Revoke(serial string, reason Reason) error {
 	switch reason {
 	case Unspecified, KeyCompromise, AffiliationChanged, Superseded, CessationOfOperation:
+	case CACompromise:
+		if s.data.OfflineCRLDays == 0 {
+			return errors.New("причина компрометации УЦ применяется на автономном корне")
+		}
 	default:
 		return errors.New("недопустимая причина отзыва")
 	}
@@ -619,14 +629,22 @@ func (s *Store) Revoke(serial string, reason Reason) error {
 func (s *Store) RefreshCRL() error { return s.commitCRL(s.data) }
 
 func (s *Store) commitCRL(next record) error {
+	return s.commitCRLWithInitial(next, false)
+}
+
+func (s *Store) commitCRLWithInitial(next record, allowInitial bool) error {
 	if len(next.CertificateDER) == 0 {
 		return errors.New("сначала создайте УЦ")
 	}
-	if next.Imported && next.CRLNumber == 0 {
+	if next.Imported && next.CRLNumber == 0 && !allowInitial {
 		return errors.New("сначала импортируйте исходный CRL этого УЦ")
 	}
 	now := nowUTC()
-	expires := now.AddDate(0, 0, 7)
+	days := 7
+	if next.OfflineCRLDays != 0 {
+		days = next.OfflineCRLDays
+	}
+	expires := now.AddDate(0, 0, days)
 	if next.NotAfter.Before(expires) {
 		expires = next.NotAfter
 	}

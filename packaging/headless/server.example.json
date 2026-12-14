@@ -1,0 +1,19 @@
+{
+  "origin": "https://issue-a.pki.example.org",
+  "root_crl_file": "/etc/cus-gost-server/root.crl",
+  "applicant_group": "/PKI/Applicants",
+  "operator_group": "/PKI/Operators",
+  "profiles": [
+    {"id": "nginx-rsa", "name": "nginx TLS", "algorithm": "rsa", "usage": "serverAuth", "days": 90},
+    {"id": "mtls-ecdsa", "name": "mTLS клиент", "algorithm": "ecdsa", "usage": "clientAuth", "days": 90}
+  ],
+  "machines": [
+    {
+      "name": "frontend-a",
+      "token_sha256": "REPLACE_WITH_64_HEX_FROM_CUS_GOST_SERVER_TOKEN",
+      "common_name": "frontend-a.example.org",
+      "dns_names": ["frontend-a.example.org"],
+      "profiles": ["nginx-rsa"]
+    }
+  ]
+}

@@ -235,12 +235,9 @@ func keyID(info publicKeyInfo) []byte {
 }
 
 func issueCertificate(subject, issuer asn1.RawValue, subjectKey, issuerKey publicKeyInfo,
-	serial *big.Int, from, until time.Time, private []byte, ca bool, eku []asn1.ObjectIdentifier, san Names, crlURI string) ([]byte, error) {
+	serial *big.Int, from, until time.Time, private []byte, pathLen int, eku []asn1.ObjectIdentifier, san Names, crlURI string) ([]byte, error) {
 	var extensions extensionSet
-	pathLen := -1
-	if ca {
-		pathLen = 0
-	}
+	ca := pathLen >= 0
 	extensions.add(asn1.ObjectIdentifier{2, 5, 29, 19}, true, struct {
 		CA      bool `asn1:"optional"`
 		PathLen int  `asn1:"optional,default:-1"`
@@ -253,13 +250,13 @@ func issueCertificate(subject, issuer asn1.RawValue, subjectKey, issuerKey publi
 		if len(san.DNS)+len(san.IP) != 0 {
 			extensions.add(oidSAN, false, san.generalNames())
 		}
-		if crlURI != "" {
-			points, err := crlPoint(crlURI)
-			if err != nil {
-				return nil, err
-			}
-			extensions.add(asn1.ObjectIdentifier{2, 5, 29, 31}, false, points)
+	}
+	if crlURI != "" {
+		points, err := crlPoint(crlURI)
+		if err != nil {
+			return nil, err
 		}
+		extensions.add(asn1.ObjectIdentifier{2, 5, 29, 31}, false, points)
 	}
 	extensions.add(asn1.ObjectIdentifier{2, 5, 29, 15}, true, asn1.BitString{Bytes: []byte{bits}, BitLength: length})
 	extensions.add(asn1.ObjectIdentifier{2, 5, 29, 14}, false, keyID(subjectKey))

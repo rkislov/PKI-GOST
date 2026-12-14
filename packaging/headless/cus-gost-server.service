@@ -1,0 +1,26 @@
+[Unit]
+Description=CUS-GOST online issuing CA
+After=network.target
+ConditionPathExists=/etc/cus-gost-server/server.json
+
+[Service]
+User=cus-gost-server
+Group=cus-gost-server
+ExecStart=/usr/bin/cus-gost-server serve
+Restart=on-failure
+UMask=0077
+RuntimeDirectory=cus-gost-server
+RuntimeDirectoryMode=0750
+StateDirectory=cus-gost-server
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+TimeoutStopSec=30s
+
+[Install]
+WantedBy=multi-user.target

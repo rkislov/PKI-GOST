@@ -1,0 +1,29 @@
+{
+  "tls_ca_file": "/etc/cus-gost-agent/trusted-https-ca.pem",
+  "authorities": [
+    {
+      "name": "issuer-a",
+      "issuer_sha256": "REPLACE_WITH_SHA256_OF_ISSUER_A_DER",
+      "root_sha256": "REPLACE_WITH_SHA256_OF_ROOT_DER",
+      "servers": ["https://issue-a.pki.example.org", "https://mirror-a.pki.example.org"],
+      "root_crls": ["https://distribution.pki.example.org/root.crl", "https://mirror.pki.example.org/root.crl"],
+      "enrollment": {
+        "server": "https://issue-a.pki.example.org",
+        "token": "REPLACE_WITH_MACHINE_TOKEN",
+        "profile": "nginx-rsa",
+        "common_name": "frontend-a.example.org",
+        "dns_names": ["frontend-a.example.org"],
+        "usage": "serverAuth",
+        "algorithm": "rsa",
+        "renew_before_days": 21
+      }
+    },
+    {
+      "name": "issuer-b",
+      "issuer_sha256": "REPLACE_WITH_SHA256_OF_ISSUER_B_DER",
+      "root_sha256": "REPLACE_WITH_SHA256_OF_ROOT_DER",
+      "servers": ["https://issue-b.pki.example.org"],
+      "root_crls": ["https://distribution.pki.example.org/root.crl", "https://mirror.pki.example.org/root.crl"]
+    }
+  ]
+}
