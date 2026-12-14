@@ -23,11 +23,14 @@ All PKI operations run in a single local executable.
 install -Dm0755 cus-gost %{buildroot}%{_bindir}/cus-gost
 ln -s cus-gost %{buildroot}%{_bindir}/edi-ca
 install -Dm0644 cus-gost.desktop %{buildroot}%{_datadir}/applications/cus-gost.desktop
+install -Dm0644 cus-gost-48.png %{buildroot}%{_datadir}/icons/hicolor/48x48/apps/cus-gost.png
+install -Dm0644 cus-gost-256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/cus-gost.png
 install -Dm0644 -t %{buildroot}%{_docdir}/%{name} *.txt
 
 %files
 %{_bindir}/cus-gost
 %{_bindir}/edi-ca
 %{_datadir}/applications/cus-gost.desktop
+%{_datadir}/icons/hicolor/*/apps/cus-gost.png
 %dir %{_docdir}/%{name}
 %{_docdir}/%{name}/*.txt

@@ -31,6 +31,8 @@ for file in "$root/packaging/cus-gost.desktop" "$root/licenses/"*.txt; do
 done
 install -m644 "$root/LICENSE" "$pkg/LICENSE.txt"
 install -m644 "$root/NOTICE" "$pkg/NOTICE.txt"
+install -m644 "$root/assets/cus-gost-48.png" "$pkg/"
+install -m644 "$root/assets/cus-gost-256.png" "$pkg/"
 tar -C "$stage" -czf "$stage/rpm/SOURCES/cus-gost-$version.tar.gz" "cus-gost-$version"
 rpmbuild -bb --target "$arch" --buildroot "$stage/buildroot" --define "_topdir $stage/rpm" \
   --define "_rpmdir $out" "$root/packaging/cus-gost.spec"

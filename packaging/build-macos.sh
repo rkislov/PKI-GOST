@@ -29,7 +29,8 @@ fi
 cp "$root/licenses/"*.txt "$contents/Resources/Licenses/"
 cp "$root/LICENSE" "$contents/Resources/Licenses/LICENSE.txt"
 cp "$root/NOTICE" "$contents/Resources/Licenses/NOTICE.txt"
-python3 "$root/packaging/bundle-macos.py" "$brew_prefix" "$contents" "$contents/MacOS/cus-gost" "$version"
+python3 "$root/packaging/bundle-macos.py" "$brew_prefix" "$contents" "$contents/MacOS/cus-gost" "$version" \
+  "$root/assets/cus-gost.png"
 
 sign() {
   if [ -n "${CUS_GOST_APP_SIGN_IDENTITY:-}" ]; then

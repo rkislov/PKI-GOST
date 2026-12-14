@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Bundle the Quartz GTK runtime from the local Homebrew installation."""
-import os
 from pathlib import Path
 import plistlib
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 
 def output(*args):
@@ -129,8 +129,19 @@ def prepare_resources(brew, resources):
     )
 
 
+def build_icon(master, resources):
+    with tempfile.TemporaryDirectory() as work:
+        iconset = Path(work) / "AppIcon.iconset"
+        iconset.mkdir()
+        for size in (16, 32, 128, 256, 512):
+            for scale, suffix in ((1, ""), (2, "@2x")):
+                pixels = str(size * scale)
+                call("sips", "-z", pixels, pixels, master, "--out", iconset / f"icon_{size}x{size}{suffix}.png")
+        call("iconutil", "-c", "icns", "-o", resources / "AppIcon.icns", iconset)
+
+
 def main():
-    brew, contents, binary, version = Path(sys.argv[1]).resolve(), Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4]
+    brew, contents, binary, version, icon = Path(sys.argv[1]).resolve(), Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], Path(sys.argv[5])
     frameworks = contents / "Frameworks"
     resources = contents / "Resources"
     notices = resources / "Licenses"
@@ -140,6 +151,7 @@ def main():
     versions += library_info(binary)[3]
     minimum = max(versions, key=lambda version: tuple(int(part) for part in version.split(".")))
     prepare_resources(brew, resources)
+    build_icon(icon, resources)
     with (contents / "Info.plist").open("wb") as file:
         plistlib.dump({
             "CFBundleIdentifier": "org.cus-gost.desktop",
@@ -147,6 +159,7 @@ def main():
             "CFBundleName": "ЦУС-ГОСТ",
             "CFBundleDisplayName": "ЦУС-ГОСТ",
             "CFBundlePackageType": "APPL",
+            "CFBundleIconFile": "AppIcon.icns",
             "CFBundleShortVersionString": version,
             "CFBundleVersion": version,
             "CFBundleDevelopmentRegion": "ru",

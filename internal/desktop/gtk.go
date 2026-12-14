@@ -17,6 +17,7 @@ type gtk struct {
 	init                  func(uintptr, uintptr) int32
 	main, quit            func()
 	window                func(int32) widget
+	windowSetIcon         func(widget, widget)
 	title                 func(widget, string)
 	size                  func(widget, int32, int32)
 	transient             func(widget, widget)
@@ -61,6 +62,12 @@ type gtk struct {
 	titlebar              func(widget, widget)
 	linkButton            func(string, string) widget
 	image                 func(string, int32) widget
+	imageFromPixbuf       func(widget) widget
+	pixbufLoader          func() widget
+	pixbufLoaderWrite     func(widget, *byte, uintptr, uintptr) int32
+	pixbufLoaderClose     func(widget, uintptr) int32
+	pixbufLoaderPixbuf    func(widget) widget
+	pixbufScale           func(widget, int32, int32, int32) widget
 	wrapMode              func(widget, int32)
 	maxLabelWidth         func(widget, int32)
 	scroll                func(uintptr, uintptr) widget
@@ -110,6 +117,7 @@ func loadGTK() (*gtk, error) {
 		{&g.init, "gtk_init_check"},
 		{&g.main, "gtk_main"}, {&g.quit, "gtk_main_quit"},
 		{&g.window, "gtk_window_new"}, {&g.title, "gtk_window_set_title"}, {&g.size, "gtk_window_set_default_size"},
+		{&g.windowSetIcon, "gtk_window_set_icon"},
 		{&g.transient, "gtk_window_set_transient_for"}, {&g.modal, "gtk_window_set_modal"},
 		{&g.box, "gtk_box_new"}, {&g.pack, "gtk_box_pack_start"},
 		{&g.border, "gtk_container_set_border_width"}, {&g.add, "gtk_container_add"},
@@ -135,6 +143,9 @@ func loadGTK() (*gtk, error) {
 		{&g.headerBar, "gtk_header_bar_new"}, {&g.headerTitle, "gtk_header_bar_set_title"},
 		{&g.headerClose, "gtk_header_bar_set_show_close_button"}, {&g.titlebar, "gtk_window_set_titlebar"},
 		{&g.linkButton, "gtk_link_button_new_with_label"}, {&g.image, "gtk_image_new_from_icon_name"},
+		{&g.imageFromPixbuf, "gtk_image_new_from_pixbuf"}, {&g.pixbufLoader, "gdk_pixbuf_loader_new"},
+		{&g.pixbufLoaderWrite, "gdk_pixbuf_loader_write"}, {&g.pixbufLoaderClose, "gdk_pixbuf_loader_close"},
+		{&g.pixbufLoaderPixbuf, "gdk_pixbuf_loader_get_pixbuf"}, {&g.pixbufScale, "gdk_pixbuf_scale_simple"},
 		{&g.wrapMode, "gtk_label_set_line_wrap_mode"}, {&g.maxLabelWidth, "gtk_label_set_max_width_chars"},
 		{&g.scroll, "gtk_scrolled_window_new"}, {&g.scrollPolicy, "gtk_scrolled_window_set_policy"},
 		{&g.list, "gtk_list_box_new"}, {&g.listInsert, "gtk_list_box_insert"},
