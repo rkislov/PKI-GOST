@@ -11,12 +11,13 @@ import (
 	"github.com/rkislov/PKI-GOST/internal/pki"
 )
 
-var version = "0.6.0-dev"
+var version = "0.6.1-dev"
 var reportDesktopError = func(error) {}
 
 func main() {
 	dir := flag.String("data-dir", "", "каталог рабочей области УЦ")
 	showVersion := flag.Bool("version", false, "вывести версию")
+	exportCert := flag.Bool("export-cert", false, "извлечь основной сертификат из PFX в PEM без закрытого ключа")
 	exportTK26 := flag.Bool("export-tk26", false, "преобразовать входной PFX в транспортный PFX ТК-26")
 	flag.Parse()
 	if *showVersion {
@@ -24,14 +25,18 @@ func main() {
 		return
 	}
 	var err error
-	if *exportTK26 {
-		err = runTK26(flag.Args())
+	if *exportTK26 && *exportCert {
+		fmt.Fprintln(os.Stderr, "Выберите один формат экспорта")
+		os.Exit(2)
+	}
+	if *exportTK26 || *exportCert {
+		err = runPFXExport(flag.Args(), *exportCert)
 	} else {
 		err = run(*dir)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "cus-gost:", err)
-		if !*exportTK26 {
+		if !*exportTK26 && !*exportCert {
 			reportDesktopError(err)
 		}
 		os.Exit(1)

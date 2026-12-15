@@ -10,8 +10,11 @@ import (
 	"golang.org/x/term"
 )
 
-func runTK26(args []string) error {
+func runPFXExport(args []string, certOnly bool) error {
 	if len(args) != 2 {
+		if certOnly {
+			return errors.New("использование: cus-gost --export-cert client.pfx client.crt")
+		}
 		return errors.New("использование: cus-gost --export-tk26 исходный.pfx транспортный.pfx")
 	}
 	if _, err := os.Lstat(args[1]); err == nil {
@@ -33,6 +36,19 @@ func runTK26(args []string) error {
 		return err
 	}
 	defer bundle.Close()
+	if certOnly {
+		f, err := os.OpenFile(args[1], os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			return err
+		}
+		_, writeErr := f.Write(pki.CertificatePEM(bundle.CertificateDER()))
+		if err = errors.Join(writeErr, f.Close()); err != nil {
+			os.Remove(args[1])
+			return err
+		}
+		fmt.Println(args[1])
+		return nil
+	}
 	password, err := readTerminalPassword(fd, "Пароль нового PFX")
 	if err != nil {
 		return err

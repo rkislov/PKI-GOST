@@ -86,3 +86,127 @@ Adapted from gost-engine v3.0.5 patches/pkcs12 (Apache-2.0).
      /*
       * For legacy implementations, we detect custom AlgorithmIdentifier
       * parameter handling by checking if there the function pointer
+--- a/crypto/pkcs12/p12_decr.c
++++ b/crypto/pkcs12/p12_decr.c
+@@ -13,6 +13,96 @@
+ #include <openssl/trace.h>
+
+ /*
++ * RFC 9337, sections 5-6. The GOST provider exposes CTR-ACPKM and
++ * OMAC separately. Decrypt M || tag and authenticate before ASN.1 parsing.
++ * The enclosing PKCS12_parse still verifies the original PFX MAC first.
++ */
++static unsigned char *p12_kuz_omac(const PBE2PARAM *pbe,
++    const char *pass, int passlen, const unsigned char *in, int inlen,
++    OSSL_LIB_CTX *libctx, const char *propq)
++{
++    PBKDF2PARAM *kdf = NULL;
++    ASN1_SEQUENCE_ANY *params = NULL;
++    const unsigned char *ukm;
++    unsigned char dk[32], keys[64], tag[16], *out = NULL;
++    /* KDF_TREE: counter || label || 00 || seed || L (512 bits). */
++    unsigned char msg[20] = { 0, 'k','d','f',' ','t','r','e','e', 0 };
++    EVP_MD *md = NULL;
++    EVP_CIPHER *cipher = NULL;
++    EVP_CIPHER_CTX *ctr = NULL;
++    size_t n;
++    int written, final, ok = 0;
++    int64_t iter, keylen;
++
++    if (inlen <= 16 || inlen > 1024 * 1024 || in == NULL
++        || OBJ_obj2nid(pbe->keyfunc->algorithm) != NID_id_pbkdf2
++        || pbe->keyfunc->parameter == NULL || pbe->encryption->parameter == NULL)
++        goto end;
++    kdf = ASN1_TYPE_unpack_sequence(ASN1_ITEM_rptr(PBKDF2PARAM), pbe->keyfunc->parameter);
++    params = ASN1_TYPE_unpack_sequence(ASN1_ITEM_rptr(ASN1_SEQUENCE_ANY),
++        pbe->encryption->parameter);
++    if (kdf == NULL || kdf->prf == NULL
++        || OBJ_obj2nid(kdf->prf->algorithm) != NID_id_tc26_hmac_gost_3411_2012_512
++        || (kdf->keylength != NULL
++            && (!ASN1_INTEGER_get_int64(&keylen, kdf->keylength) || keylen != 32))
++        || !ASN1_INTEGER_get_int64(&iter, kdf->iter) || iter < 1 || iter > 1000000
++        || ASN1_TYPE_get(kdf->salt) != V_ASN1_OCTET_STRING
++        || kdf->salt->value.octet_string->length < 8
++        || sk_ASN1_TYPE_num(params) != 1
++        || ASN1_TYPE_get(sk_ASN1_TYPE_value(params, 0)) != V_ASN1_OCTET_STRING
++        || sk_ASN1_TYPE_value(params, 0)->value.octet_string->length != 16)
++        goto end;
++    ukm = sk_ASN1_TYPE_value(params, 0)->value.octet_string->data;
++    md = EVP_MD_fetch(libctx, SN_id_GostR3411_2012_512, propq);
++    if (md == NULL || !PKCS5_PBKDF2_HMAC(pass, passlen,
++            kdf->salt->value.octet_string->data, kdf->salt->value.octet_string->length,
++            (int)iter, md, sizeof(dk), dk))
++        goto end;
++    memcpy(msg + 10, ukm + 8, 8);
++    msg[18] = 2;
++    for (int i = 0; i < 2; ++i) {
++        msg[0] = i + 1;
++        if (EVP_Q_mac(libctx, "HMAC", propq, SN_id_GostR3411_2012_256,
++                NULL, dk, sizeof(dk), msg, sizeof(msg), keys + i * 32, 32, &n) == NULL
++            || n != 32)
++            goto end;
++    }
++
++    ctr = EVP_CIPHER_CTX_new();
++    cipher = EVP_CIPHER_fetch(libctx, SN_kuznyechik_ctr_acpkm, propq);
++    out = OPENSSL_malloc(inlen + EVP_MAX_BLOCK_LENGTH);
++    if (ctr == NULL || cipher == NULL || out == NULL
++        || !EVP_DecryptInit_ex2(ctr, cipher, NULL, NULL, NULL)
++        || EVP_CIPHER_asn1_to_param(ctr, pbe->encryption->parameter) <= 0
++        || !EVP_DecryptInit_ex2(ctr, NULL, keys, NULL, NULL)
++        || !EVP_DecryptUpdate(ctr, out, &written, in, inlen)
++        || !EVP_DecryptFinal_ex(ctr, out + written, &final)
++        || written + final != inlen
++        || EVP_Q_mac(libctx, SN_kuznyechik_mac, propq, NULL, NULL, keys + 32,
++               32, out, inlen - 16, tag, sizeof(tag), &n) == NULL
++        || n != sizeof(tag) || CRYPTO_memcmp(tag, out + inlen - 16, sizeof(tag)) != 0)
++        goto end;
++    OPENSSL_cleanse(out + inlen - 16, 16);
++    ok = 1;
++end:
++    OPENSSL_cleanse(dk, sizeof(dk));
++    OPENSSL_cleanse(keys, sizeof(keys));
++    OPENSSL_cleanse(tag, sizeof(tag));
++    EVP_MD_free(md);
++    EVP_CIPHER_CTX_free(ctr);
++    EVP_CIPHER_free(cipher);
++    sk_ASN1_TYPE_pop_free(params, ASN1_TYPE_free);
++    PBKDF2PARAM_free(kdf);
++    if (!ok) {
++        if (out != NULL)
++            OPENSSL_clear_free(out, inlen + EVP_MAX_BLOCK_LENGTH);
++        ERR_raise(ERR_LIB_PKCS12, PKCS12_R_PKCS12_CIPHERFINAL_ERROR);
++        return NULL;
++    }
++    return out;
++}
++
++/*
+  * Encrypt/Decrypt a buffer based on password and algor, result in a
+  * OPENSSL_malloc'ed buffer
+  */
+@@ -31,6 +121,24 @@
+     if (ctx == NULL) {
+         ERR_raise(ERR_LIB_PKCS12, ERR_R_EVP_LIB);
+         goto err;
++    }
++
++    if (!en_de && OBJ_obj2nid(algor->algorithm) == NID_pbes2 && algor->parameter != NULL) {
++        PBE2PARAM *pbe = ASN1_TYPE_unpack_sequence(ASN1_ITEM_rptr(PBE2PARAM), algor->parameter);
++        if (pbe == NULL)
++            goto err;
++        if (OBJ_obj2nid(pbe->encryption->algorithm) == NID_kuznyechik_ctr_acpkm_omac) {
++            out = p12_kuz_omac(pbe, pass, passlen, in, inlen, libctx, propq);
++            PBE2PARAM_free(pbe);
++            if (out != NULL) {
++                if (data != NULL)
++                    *data = out;
++                if (datalen != NULL)
++                    *datalen = inlen - 16;
++            }
++            goto err;
++        }
++        PBE2PARAM_free(pbe);
+     }
+
+     /* Process data */

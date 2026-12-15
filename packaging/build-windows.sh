@@ -5,7 +5,7 @@ if [ "$#" -ne 3 ]; then
   echo "Usage: $0 WINDOWS_GOSTSSL_BUILD MSYS2_APP_STAGE OUTPUT_DIRECTORY" >&2
   exit 2
 fi
-version=0.6.0
+version=0.6.1
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 crypto=$(CDPATH= cd -- "$1" && pwd)
 runtime=$(CDPATH= cd -- "$2" && pwd)
