@@ -43,6 +43,26 @@
 | PAM отклоняет открытие сеанса после проверки пароля в AD | Проверьте журнал `gpo_child`, доступ компьютера к `SYSVOL` и чтение `GPT.INI`. На стенде исправили права чтения политик, сохранив проверку GPO. |
 | PAM отклоняет открытие сеанса в FreeIPA | Проверьте применимые правила HBAC для пользователя, хоста и службы диспетчера входа. |
 
+### Особенности ALT p10, Astra Linux и РЕД ОС
+
+В таблице приведены настройки конкретных тестовых клиентов. Перед изменениями на действующей станции проверьте, как дистрибутив и администратор домена управляют PAM и NSS. Не заменяйте существующие профили доступа целиком.
+
+| Система | Как проверяли вход | Что учесть |
+| --- | --- | --- |
+| [ALT p10](https://hub.docker.com/_/alt) | LightDM, профиль `system-auth-sss`, SSSD 2.9.7 | Проверьте `control system-auth`, наличие `sssd-client`, источника `sss` для passwd и group и пакета `krb5-kinit` с утилитой klist. |
+| [Astra Linux SE 1.8.7](https://registry.astralinux.ru/descriptions/local/containers/) | SDDM, PAM common-auth, SSSD 2.11.1 | Для проверки права на сеанс подставьте `-s sddm` вместо `-s lightdm`. На стенде в SDDM использовали штатную тему Maldives с ручным вводом имени. В конфигурации SSSD убрали устаревший `config_file_version`, который не прошёл `sssctl config-check`. |
+| [РЕД ОС 8.0.3 Standard](https://redos.red-soft.ru/base/redos-8_0/8_0-administation/8_0-containers/8_0-docker-install/) | LightDM, профиль authselect sssd, SSSD 2.9.7 | Посмотрите `authselect current` и `authselect check`. Убедитесь, что после входа у пользователя доступен домашний каталог. В пакете chromium браузер запускается командой `chromium-browser`. |
+
+Для присоединения к AD на стенде применяли `net ads join`, затем проверяли `net ads testjoin` и наличие ключей компьютера. В Samba 4.23 на Astra и РЕД ОС для создания системного keytab явно настроили [sync machine password to keytab](https://www.samba.org/samba/docs/current/man-html/smb.conf.5.html#SYNCMACHINEPASSWORDTOKEYTAB). Пример для новой тестовой станции приведён ниже. Не направляйте синхронизацию в существующий keytab с ключами других служб без проверки его состава.
+
+```ini
+[global]
+kerberos method = secrets and keytab
+sync machine password to keytab = /etc/krb5.keytab:machine_password:sync_spns:account_name:sync_kvno
+```
+
+Если Astra видит контроллер и ключи компьютера, но `id` не находит доменного пользователя, проверьте журнал SSSD. При сообщении `SASL(-4): no mechanism available: No worthy mechs found` на стенде помог пакет `libsasl2-modules-gssapi-mit`. Сверяйте группы внутри сеанса командой `id` с результатом `id имя_пользователя`. В тестовом контейнере Astra диспетчер входа при ручном запуске унаследовал дополнительную группу 0. Повторный запуск диспетчера без унаследованных дополнительных групп устранил расхождение. Штатный запуск через systemd на установленной Astra здесь не проверялся.
+
 ## Windows в домене Samba AD
 
 1. Используйте компьютер, присоединённый к домену Samba AD, с доменным DNS. Войдите под доменной учётной записью. В обычной консоли этого пользователя выполните `whoami` и [`klist`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/klist). Проверьте домен и TGT.
