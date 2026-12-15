@@ -12,17 +12,19 @@
 
 ## Настольные установщики
 
-Пакеты, снимки интерфейсов и контрольные суммы SHA-256 доступны в [релизе 0.6.0](https://github.com/rkislov/PKI-GOST/releases/tag/v0.6.0).
+Настольные пакеты, переносимые сборки Linux и контрольные суммы SHA-256 доступны в [релизе 0.6.1](https://github.com/rkislov/PKI-GOST/releases/tag/v0.6.1).
 
 | Система | Архитектура | Пакет |
 | --- | --- | --- |
-| Windows 10 и 11 | x86_64 | `cus-gost-0.6.0-windows-amd64-setup.exe` |
-| Astra Linux Special Edition 1.8 | x86_64 | `cus-gost-0.6.0-astra18-amd64.deb` |
-| Ubuntu 22.04 и 24.04 | x86_64 | `cus-gost-0.6.0-ubuntu-amd64.deb` |
-| РЕД ОС 8 | x86_64 | `cus-gost-0.6.0-1.redos8.x86_64.rpm` |
-| CentOS Stream 9 | x86_64 | `cus-gost-0.6.0-1.centos9.x86_64.rpm` |
-| ALT Linux p10 | x86_64 и aarch64 | `cus-gost-0.6.0-alt1.<архитектура>.rpm` |
-| macOS 27.2 и новее | Apple Silicon | `cus-gost-0.6.0-macos-arm64.pkg` |
+| Windows 10 и 11 | x86_64 | `cus-gost-0.6.1-windows-amd64-setup.exe` |
+| Astra Linux Special Edition 1.8 | x86_64 | `cus-gost-0.6.1-astra18-amd64.deb` |
+| Ubuntu 22.04 и 24.04 | x86_64 | `cus-gost-0.6.1-ubuntu-amd64.deb` |
+| РЕД ОС 8 | x86_64 | `cus-gost-0.6.1-1.redos8.x86_64.rpm` |
+| CentOS Stream 9 | x86_64 | `cus-gost-0.6.1-1.centos9.x86_64.rpm` |
+| ALT Linux p10 | x86_64 и aarch64 | `cus-gost-0.6.1-alt1.<архитектура>.rpm` |
+| macOS 27.2 и новее | Apple Silicon | `cus-gost-0.6.1-macos-arm64.pkg` |
+
+Для разового экспорта сертификата в Linux скачайте архив `cus-gost-0.6.1-linux-x86_64.tar.gz` или `cus-gost-0.6.1-linux-aarch64.tar.gz` под свою архитектуру. Распакуйте в отдельный каталог и выполните в нём `./cus-gost --export-cert /путь/к/client.pfx client.crt`.
 
 В Windows запустите `setup.exe`. Установка выполняется для текущего пользователя, ярлык появляется в меню «Пуск». GTK 3, OpenSSL и провайдер ГОСТ входят в пакет. Установщик выпущен без подписи Authenticode. Рабочая область хранится в `%LOCALAPPDATA%\ЦУС-ГОСТ\Workspace` с ограничениями доступа через ACL Windows.
 
@@ -30,13 +32,13 @@
 
 ~~~sh
 # Astra Linux SE 1.8
-sudo apt install ./cus-gost-0.6.0-astra18-amd64.deb
+sudo apt install ./cus-gost-0.6.1-astra18-amd64.deb
 # Ubuntu
-sudo apt install ./cus-gost-0.6.0-ubuntu-amd64.deb
+sudo apt install ./cus-gost-0.6.1-ubuntu-amd64.deb
 # РЕД ОС 8
-sudo dnf install ./cus-gost-0.6.0-1.redos8.x86_64.rpm
+sudo dnf install ./cus-gost-0.6.1-1.redos8.x86_64.rpm
 # CentOS Stream 9
-sudo dnf install ./cus-gost-0.6.0-1.centos9.x86_64.rpm
+sudo dnf install ./cus-gost-0.6.1-1.centos9.x86_64.rpm
 ~~~
 
 ## Установка на ALT Linux p10
@@ -45,18 +47,18 @@ sudo dnf install ./cus-gost-0.6.0-1.centos9.x86_64.rpm
 
 ~~~sh
 sudo apt-get install libgtk+3 librsvg icon-theme-adwaita icon-theme-hicolor fonts-ttf-dejavu
-sudo rpm -Uvh ./cus-gost-0.6.0-alt1.x86_64.rpm
+sudo rpm -Uvh ./cus-gost-0.6.1-alt1.x86_64.rpm
 ~~~
 
 Откройте «Центр Управления Сертификатами ГОСТ (ЦУС-ГОСТ)» в меню графического сеанса или запустите `cus-gost` от своего пользователя. GTK 3 и компоненты темы загружаются из системы. В исполняемый файл статически встроены libcrypto из OpenSSL 3.5.10 и gostprov 3.0.5 для чтения PKCS#12. Установка системного криптопровайдера или настройка openssl.cnf для этого не требуются.
 
 ## Установка на macOS
 
-На Apple Silicon откройте `cus-gost-0.6.0-macos-arm64.pkg`. Приложение появится в «Программах» как «ЦУС-ГОСТ». Установщик включает GTK 3, OpenSSL и провайдер ГОСТ. Homebrew нужен только на машине сборки. Текущий пакет требует macOS 27.2 или новее и проверен на 27.3.
+На Apple Silicon откройте `cus-gost-0.6.1-macos-arm64.pkg`. Приложение появится в «Программах» как «ЦУС-ГОСТ». Установщик включает GTK 3, OpenSSL и провайдер ГОСТ. Homebrew нужен только на машине сборки. Текущий пакет требует macOS 27.2 или новее и проверен на 27.3.
 
 ## Сервер без рабочего стола и Linux-агент
 
-Для серверной работы предусмотрены отдельные пакеты `cus-gost-server` и `cus-gost-agent`. Веб-интерфейс поддерживает доменный вход через корпоративный OIDC, очередь заявок и работу оператора. Агент по расписанию проверяет CRL корня и выпускающих УЦ, регистрирует CSR и загружает сертификаты после одобрения. Серверная схема поддерживает два независимых выпускающих УЦ под автономным корнем.
+Пакеты `cus-gost-server` и `cus-gost-agent`, а также снимки интерфейсов доступны в [релизе 0.6.0](https://github.com/rkislov/PKI-GOST/releases/tag/v0.6.0). Веб-интерфейс поддерживает доменный вход через корпоративный OIDC, очередь заявок и работу оператора. Агент по расписанию проверяет CRL корня и выпускающих УЦ, регистрирует CSR и загружает сертификаты после одобрения. Серверная схема поддерживает два независимых выпускающих УЦ под автономным корнем.
 
 С версии 0.6.0 веб-сервер поддерживает [группы Samba AD и FreeIPA, обследование каталога и публикацию сертификата УЦ и CRL через LDAPS](docs/directory.md). Для администраторов доступна [проверка доменного входа с Linux и Windows](docs/domain-logon.md).
 
