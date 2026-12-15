@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-version=0.5.0
+version=0.6.0
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 if [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
   echo "This macOS package is built on Apple Silicon." >&2

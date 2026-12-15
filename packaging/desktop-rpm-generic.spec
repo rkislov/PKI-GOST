@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global __os_install_post %{nil}
 Name: cus-gost
-Version: 0.5.0
+Version: 0.6.0
 Release: 1.%{desktop_dist}
 Summary: CUS-GOST desktop certificate management
 License: Apache-2.0

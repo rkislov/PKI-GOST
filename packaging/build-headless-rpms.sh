@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-version=0.5.0
+version=0.6.0
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 arch=${1:-$(uname -m)}
 out=${2:-"$root/dist"}
@@ -26,7 +26,7 @@ done
 install -m644 "$root"/packaging/headless/*.service "$root"/packaging/headless/*.timer \
   "$root"/packaging/headless/*.sysusers "$root"/packaging/headless/*.json \
   "$root"/packaging/headless/*.example.conf "$root"/packaging/headless/*.example.cfg \
-  "$root/docs/directory.md" "$root/licenses/ldap-dependencies.txt" "$root/docs/deployment.md" "$root/docs/operator.md" "$root/docs/linux-agent.md" \
+  "$root/docs/directory.md" "$root/docs/domain-logon.md" "$root/licenses/ldap-dependencies.txt" "$root/docs/deployment.md" "$root/docs/operator.md" "$root/docs/linux-agent.md" \
   "$root/LICENSE" "$root/NOTICE" "$root/licenses/go-gostcrypto.txt" "$root/licenses/go-runtime.txt" "$pkg/"
 sh "$root/packaging/stage-public-ca.sh" "$pkg/public-ca"
 tar -C "$stage" -czf "$stage/rpm/SOURCES/cus-gost-headless-$version.tar.gz" "cus-gost-headless-$version"

@@ -53,7 +53,7 @@ cus-gost-server root-publish --data-dir /srv/cus-root/private --out /srv/cus-roo
 
 ```sh
 sudo apt-get install systemd
-sudo rpm -Uvh ./cus-gost-server-0.5.0-alt4.x86_64.rpm
+sudo rpm -Uvh ./cus-gost-server-0.6.0-alt1.x86_64.rpm
 sudo systemd-sysusers /lib/sysusers.d/cus-gost-server.conf
 sudo install -d -m 0700 -o cus-gost-server -g cus-gost-server /var/lib/cus-gost-server
 sudo install -d -m 0750 -o root -g cus-gost-server /etc/cus-gost-server
