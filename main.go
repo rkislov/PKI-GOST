@@ -11,32 +11,47 @@ import (
 	"github.com/rkislov/PKI-GOST/internal/pki"
 )
 
-var version = "0.6.1-dev"
+var version = "0.6.2-dev"
 var reportDesktopError = func(error) {}
 
 func main() {
 	dir := flag.String("data-dir", "", "каталог рабочей области УЦ")
 	showVersion := flag.Bool("version", false, "вывести версию")
-	exportCert := flag.Bool("export-cert", false, "извлечь основной сертификат из PFX в PEM без закрытого ключа")
-	exportTK26 := flag.Bool("export-tk26", false, "преобразовать входной PFX в транспортный PFX ТК-26")
+	exports := map[string]*bool{
+		"export-cert":        flag.Bool("export-cert", false, "основной сертификат в PEM"),
+		"export-cert-der":    flag.Bool("export-cert-der", false, "основной сертификат в DER"),
+		"export-public-key":  flag.Bool("export-public-key", false, "открытый ключ основного сертификата в PEM"),
+		"export-ca":          flag.Bool("export-ca", false, "сертификат УЦ в PEM"),
+		"export-ca-key":      flag.Bool("export-ca-key", false, "открытый ключ УЦ в PEM"),
+		"export-key-pair":    flag.Bool("export-key-pair", false, "два файла PEM из PFX по префиксу, закрытый ключ без пароля"),
+		"export-private-key": flag.Bool("export-private-key", false, "закрытый ключ из PFX в PKCS#8 PEM без пароля"),
+		"export-tk26":        flag.Bool("export-tk26", false, "преобразовать входной PFX в транспортный PFX ТК-26"),
+	}
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("cus-gost", version)
 		return
 	}
 	var err error
-	if *exportTK26 && *exportCert {
-		fmt.Fprintln(os.Stderr, "Выберите один формат экспорта")
-		os.Exit(2)
+	mode := ""
+	for name, enabled := range exports {
+		if !*enabled {
+			continue
+		}
+		if mode != "" {
+			fmt.Fprintln(os.Stderr, "Выберите один формат экспорта")
+			os.Exit(2)
+		}
+		mode = name
 	}
-	if *exportTK26 || *exportCert {
-		err = runPFXExport(flag.Args(), *exportCert)
+	if mode != "" {
+		err = runPFXExport(flag.Args(), mode)
 	} else {
 		err = run(*dir)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "cus-gost:", err)
-		if !*exportTK26 && !*exportCert {
+		if mode == "" {
 			reportDesktopError(err)
 		}
 		os.Exit(1)

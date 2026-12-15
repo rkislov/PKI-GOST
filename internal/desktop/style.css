@@ -306,3 +306,42 @@
   border-color: #638f7e;
   color: #fff;
 }
+
+.console-dialog .subject-card {
+  border-color: #bfdacf;
+  padding: 17px 20px 13px;
+}
+.subject-initials {
+  background: #ddf2e9;
+  color: #08614c;
+  border-radius: 24px;
+  min-height: 46px;
+  min-width: 46px;
+  font-size: 17px;
+  font-weight: 700;
+}
+.subject-caption {
+  color: @accent;
+  font-size: 12px;
+  font-weight: 700;
+}
+.console-dialog button.copy-dn {
+  background: #f0f8f4;
+  color: @accent;
+  border-color: #c5e1d4;
+  font-size: 13px;
+  padding: 6px 12px;
+}
+.console-dialog button.copy-dn:hover {
+  background: #ddf2e9;
+}
+.name-details {
+  border-top: 1px solid #e4ece7;
+  padding-top: 10px;
+}
+.name-details > title {
+  color: @accent;
+  font-size: 13px;
+  font-weight: 600;
+  padding-bottom: 3px;
+}

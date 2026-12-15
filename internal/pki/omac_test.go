@@ -32,5 +32,28 @@ func TestImportKuznyechikOMAC(t *testing.T) {
 	if cert == nil || !bytes.Equal(p.CertificateDER(), cert.Bytes) || !p.HasKey() {
 		t.Fatal("invalid client identity")
 	}
+	chain, err := p.ParseCertificates()
+	if err != nil || len(chain) != 2 {
+		t.Fatalf("expected a client and CA: %v", err)
+	}
+	ca, err := ExportCA(chain)
+	if err != nil || ca != chain[1] {
+		t.Fatalf("issuer: %v", err)
+	}
+	if _, err := ExportCA(chain[:1]); err == nil {
+		t.Fatal("selected leaf as its own issuer")
+	}
+	path = filepath.Join(t.TempDir(), "ca.pub.pem")
+	if err := ExportCertificatePart(path, ca, PublicKeyPEMFormat, false); err != nil {
+		t.Fatal(err)
+	}
+	actual, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := os.ReadFile(filepath.Join(dir, "ca.pub.pem"))
+	if err != nil || !bytes.Equal(actual, expected) {
+		t.Fatalf("OpenSSL CA public key mismatch: %v", err)
+	}
 	verifyTK26RoundTrip(t, p)
 }

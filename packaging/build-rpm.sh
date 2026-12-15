@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-version=0.6.1
+version=0.6.2
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 arch=${1:-$(uname -m)}
 out=${2:-"$root/dist"}
@@ -13,7 +13,7 @@ esac
 mkdir -p "$out"
 out=$(CDPATH= cd -- "$out" && pwd)
 stage=$(mktemp -d)
-trap 'chmod -R u+w -- "$stage" && rm -r -- "$stage"' EXIT
+trap 'chmod -R u+w "$stage" && rm -r -- "$stage"' EXIT
 pkg="$stage/cus-gost-$version"
 mkdir -p "$pkg" "$stage/rpm/SOURCES"
 if [ -n "${EDI_CA_PREBUILT:-}" ]; then

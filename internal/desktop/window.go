@@ -47,7 +47,7 @@ type window struct {
 	reqList, certList, presetList                             widget
 	status                                                    widget
 	actions                                                   struct {
-		baseline, chain, crl, refresh, private, crlURL               widget
+		baseline, chain, crl, refresh, public, private, crlURL       widget
 		publicationSetup, publicationRetry                           widget
 		sign, reject, requestDetails, requestExport                  widget
 		certDetails, certExport, reissue, revoke, crlOnline, crlFile widget
@@ -61,7 +61,7 @@ type window struct {
 	publicPending                                   chan map[string]string
 	publicCancel                                    context.CancelFunc
 	publicCallback                                  uintptr
-	crlCallback, formCallback                       uintptr
+	crlCallback, formCallback, copyDNCallback       uintptr
 	formChanges                                     map[widget]func()
 	requests                                        []pki.Request
 	certificates                                    []pki.Certificate
@@ -105,6 +105,14 @@ func newWindow(g *gtk, space *pki.Workspace) *window {
 	w.formCallback = purego.NewCallback(func(combo widget, _ uintptr) uintptr {
 		if apply := w.formChanges[combo]; apply != nil {
 			apply()
+		}
+		return 0
+	})
+	w.copyDNCallback = purego.NewCallback(func(button, value widget) uintptr {
+		clipboard := w.clipboard(button, w.atom("CLIPBOARD", 0))
+		if clipboard != 0 {
+			w.clipboardSet(clipboard, w.labelGet(value), -1)
+			w.buttonSet(button, "DN скопирован")
 		}
 		return 0
 	})
@@ -393,7 +401,7 @@ func (w *window) updateButtons() {
 		allowed bool
 	}{
 		{w.actions.baseline, active && w.store.Authority().Imported && !canRevoke},
-		{w.actions.chain, hasCA}, {w.actions.crl, w.store.CanRevoke()}, {w.actions.refresh, canRevoke}, {w.actions.private, hasCA}, {w.actions.crlURL, hasCA},
+		{w.actions.chain, hasCA}, {w.actions.public, hasCA}, {w.actions.crl, w.store.CanRevoke()}, {w.actions.refresh, canRevoke}, {w.actions.private, hasCA}, {w.actions.crlURL, hasCA},
 		{w.actions.publicationSetup, hasCA}, {w.actions.publicationRetry, hasCA && w.store.PublicationDir() != ""},
 		{w.actions.sign, active && pending && w.store.Accepts(req.Algorithm)}, {w.actions.reject, pending},
 		{w.actions.requestDetails, hasRequest}, {w.actions.requestExport, hasRequest},
@@ -503,7 +511,7 @@ func (w *window) refresh() {
 		if item.Previous != "" {
 			hint += "\nПредыдущий сертификат: " + item.Previous
 		}
-		w.listItem(w.certList, item.Subject, details, hint, badge, tone)
+		w.listItem(w.certList, journalName(item), details, hint, badge, tone)
 	}
 	if len(w.certificates) == 0 {
 		w.emptyRow(w.certList, "В этой группе нет сертификатов.")
@@ -826,7 +834,7 @@ func (w *window) revoke() {
 		return
 	}
 	d, box := w.form("Отозвать сертификат", "Отозвать")
-	w.note(box, cert.Subject+"\nСерийный номер: "+cert.Serial)
+	w.note(box, journalName(cert)+"\nСерийный номер: "+cert.Serial)
 	w.note(box, "Отзыв необратим. Запись об отзыве войдёт в подписанный CRL.")
 	reason := w.choice([]string{"Не указана", "Компрометация ключа", "Смена принадлежности", "Заменён", "Прекращение использования"}, 0)
 	w.field(box, "Причина отзыва", reason)
@@ -883,7 +891,12 @@ func (w *window) exportRequest() {
 
 func (w *window) exportCertificate() {
 	if cert, ok := w.certificate(); ok {
-		w.export("Экспорт сертификата", exportFormat{"tls.pem", pki.CertificatePEM(cert.DER)}, exportFormat{"tls.cer", cert.DER})
+		parsed, err := x509.ParseCertificate(cert.DER)
+		if err != nil {
+			w.showError(err)
+			return
+		}
+		w.exportPublic(w.win, parsed, "tls", nil, false)
 	}
 }
 

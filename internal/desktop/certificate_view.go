@@ -28,13 +28,10 @@ func (w *window) openCertificateFile() {
 
 	dialog, box := w.details("Просмотр файла сертификатов")
 	defer w.destroy(dialog)
-	w.size(dialog, 700, 560)
-	w.detail(box, "Файл", filepath.Base(path))
+	w.size(dialog, 760, 670)
 	add := w.dialogButton(dialog, "Добавить в журнал", 1)
 	w.styleClass(add, "suggested-action")
 	w.sensitive(add, 0)
-	message := w.note(box, "")
-	w.styleClass(message, "error-text")
 
 	var bundle *pki.PFX
 	defer func() {
@@ -51,7 +48,7 @@ func (w *window) openCertificateFile() {
 		for w.dialogRun(dialog) == 1 {
 			imported, err := w.store.ImportCertificateDER(preview.selected().Raw)
 			if err != nil {
-				w.labelText(message, err.Error())
+				w.labelText(preview.feedback, err.Error())
 				continue
 			}
 			w.showImportedCertificate(imported)
@@ -66,7 +63,10 @@ func (w *window) openCertificateFile() {
 	}
 
 	unlockCard := w.card(box, "Контейнер PKCS#12", "", false)
+	w.detail(unlockCard, "Файл", filepath.Base(path))
 	password := w.pfxPassword(unlockCard, "Пароль контейнера")
+	message := w.note(unlockCard, "")
+	w.styleClass(message, "error-text")
 	unlock := w.dialogButton(dialog, "Открыть контейнер", 2)
 	w.styleClass(unlock, "suggested-action")
 	w.dialogDefault(dialog, 2)
@@ -78,63 +78,84 @@ func (w *window) openCertificateFile() {
 			w.labelText(message, err.Error())
 			continue
 		}
-		var parsed []*x509.Certificate
-		entries := bundle.CertificatesDER()
-		for i, der := range entries {
-			cert, err := x509.ParseCertificate(der)
-			if err != nil {
-				w.labelText(message, fmt.Sprintf("Не удалось прочитать сертификат № %d из PKCS#12: %v", i+1, err))
-				break
-			}
-			parsed = append(parsed, cert)
-		}
-		if len(parsed) != len(entries) {
+		parsed, parseErr := bundle.ParseCertificates()
+		if parseErr != nil {
+			w.labelText(message, parseErr.Error())
 			bundle.Close()
 			bundle = nil
 			continue
 		}
 		w.destroy(unlock)
 		w.destroy(unlockCard)
-		w.labelText(message, "")
 		showPreview(parsed)
 		return
 	}
 }
 
 type certificateFilePreview struct {
-	chain    widget
-	key      widget
-	selected func() *x509.Certificate
-	cleanup  func()
+	chain, feedback widget
+	key             widget
+	selected        func() *x509.Certificate
+	cleanup         func()
 }
 
 func (w *window) addCertificateFilePreview(dialog, box widget, certs []*x509.Certificate, bundle *pki.PFX, filename string) certificateFilePreview {
 	var view certificateFilePreview
 	index := 0
 	view.selected = func() *x509.Certificate { return certs[index] }
-	view.cleanup = func() {}
-
-	if bundle != nil && bundle.HasKey() {
-		w.meta("Закрытый ключ найден. В журнал добавляется открытый сертификат.", box)
+	header := w.box(0, 12)
+	w.pack(box, header, 0, 0, 0)
+	file := w.text(filename)
+	w.ellipsize(file, 2)
+	w.tooltip(file, filename)
+	w.styleClass(file, "section-title")
+	w.pack(header, file, 1, 1, 0)
+	caExport := w.button("Экспорт УЦ…")
+	if bundle != nil {
+		w.buttonSet(caExport, "Извлечь УЦ из PFX…")
 	}
+	w.pack(header, caExport, 0, 0, 0)
+	var buttons []widget
+	view.cleanup = func() {
+		delete(w.formChanges, caExport)
+		delete(w.formChanges, view.chain)
+		for _, b := range buttons {
+			delete(w.formChanges, b)
+		}
+	}
+	w.watchForm(caExport, "clicked", func() {
+		ca := view.selected()
+		if !ca.IsCA {
+			var err error
+			ca, err = pki.ExportCA(append([]*x509.Certificate{ca}, certs...))
+			if err != nil {
+				w.labelText(view.feedback, err.Error())
+				return
+			}
+		}
+		w.exportPublic(dialog, ca, "ca", bundle, true)
+	})
+
 	if len(certs) > 1 {
 		items := make([]string, len(certs))
 		for i, cert := range certs {
-			items[i] = fmt.Sprintf("%d. %s", i+1, certificateDisplayName(cert))
+			role := "Сертификат"
+			if cert.IsCA {
+				role = "УЦ"
+			}
+			items[i] = fmt.Sprintf("%d. %s · %s", i+1, role, certificateDisplayName(cert))
 		}
-		if bundle != nil {
-			items[0] = "Основной · " + certificateDisplayName(certs[0])
+		if bundle != nil && bundle.HasKey() {
+			items[0] = "С закрытым ключом · " + certificateDisplayName(certs[0])
 		}
 		view.chain = w.choice(items, 0)
 		w.field(box, fmt.Sprintf("Сертификаты в файле · %d", len(certs)), view.chain)
 	}
 
-	scroller := w.scroll(0, 0)
-	w.scrollPolicy(scroller, 2, 1)
-	w.pack(box, scroller, 1, 1, 0)
-	content := w.box(1, 10)
-	w.add(scroller, content)
-
+	content := w.certificateScroll(dialog, box)
+	feedback := w.meta("", box)
+	view.feedback = feedback
+	w.selectable(feedback, 1)
 	actions := w.box(0, 8)
 	w.pack(box, actions, 0, 0, 0)
 	stem := strings.TrimSuffix(filename, filepath.Ext(filename))
@@ -144,20 +165,44 @@ func (w *window) addCertificateFilePreview(dialog, box widget, certs []*x509.Cer
 		}
 		return stem + ext
 	}
-	w.action(actions, "Сертификат PEM…", func() {
-		w.saveCertificatePart(dialog, "Экспорт сертификата", filenameFor(".pem"), pki.CertificatePEM(view.selected().Raw))
-	})
-	w.action(actions, "Сертификат DER…", func() {
-		w.saveCertificatePart(dialog, "Экспорт сертификата", filenameFor(".cer"), view.selected().Raw)
-	})
+	exportCert := func(format pki.CertificateFormat, ext string) {
+		cert := view.selected()
+		title := "Сохранить сертификат X.509 · " + string(format)
+		if format == pki.PublicKeyPEMFormat {
+			title = "Сохранить открытый ключ · PEM"
+		}
+		path := w.chooseFile(dialog, true, title, filenameFor(ext))
+		if path == "" {
+			return
+		}
+		if bundle != nil && bundle.IsSource(path) {
+			w.showError(errors.New("выберите другое имя, чтобы сохранить исходный PFX"))
+			return
+		}
+		if err := pki.ExportCertificatePart(path, cert, format, true); err != nil {
+			w.showError(err)
+			return
+		}
+		w.labelText(feedback, fmt.Sprintf("Сохранён и проверен · %s · %s", format, filepath.Base(path)))
+		w.setStatus("Файл сохранён и проверен.")
+	}
+	action := func(label string, fn func()) widget {
+		b := w.button(label)
+		w.pack(actions, b, 0, 0, 0)
+		w.watchForm(b, "clicked", fn)
+		buttons = append(buttons, b)
+		return b
+	}
+	action("PEM (.crt)…", func() { exportCert(pki.CertificatePEMFormat, ".crt") })
+	action("DER (.cer)…", func() { exportCert(pki.CertificateDERFormat, ".cer") })
+	pub := action("Открытый ключ…", func() { exportCert(pki.PublicKeyPEMFormat, ".pub.pem") })
+	w.tooltip(pub, "Открытый ключ выбранного сертификата в формате PEM (SubjectPublicKeyInfo)")
 	var transport widget
 	if bundle != nil && bundle.HasKey() {
-		view.key = w.action(actions, "Ключ PKCS#8…", func() {
-			key := bundle.PrivateKeyPEM()
-			defer clear(key)
-			w.saveCertificatePart(dialog, "Экспорт незашифрованного ключа", stem+".key", key)
+		view.key = action("Ключи PEM…", func() {
+			w.exportPEMKeys(dialog, bundle, stem)
 		})
-		transport = w.action(actions, "PFX ТК-26…", func() {
+		transport = action("PFX ТК-26…", func() {
 			w.exportTK26(dialog, bundle, stem+"-tk26.pfx")
 		})
 	}
@@ -170,9 +215,21 @@ func (w *window) addCertificateFilePreview(dialog, box widget, certs []*x509.Cer
 			w.destroy(card)
 		}
 		cert := view.selected()
-		card = w.card(content, certificateDisplayName(cert), "", false)
+		card = w.box(1, 12)
+		w.pack(content, card, 0, 0, 0)
 		w.certificateMetadata(card, cert)
+		if cert.IsCA {
+			w.buttonSet(pub, "Открытый ключ УЦ…")
+		} else {
+			w.buttonSet(pub, "Открытый ключ…")
+		}
+		w.labelText(feedback, "Экспортируется только выбранный сертификат.")
 		if view.key != 0 {
+			if index == 0 {
+				w.labelText(feedback, "Выбран сертификат, соответствующий закрытому ключу.")
+			} else {
+				w.labelText(feedback, "Выбран сертификат из цепочки. Закрытый ключ относится к первому сертификату.")
+			}
 			w.sensitive(view.key, bool32(index == 0))
 			w.sensitive(transport, bool32(index == 0))
 		}
@@ -180,20 +237,14 @@ func (w *window) addCertificateFilePreview(dialog, box widget, certs []*x509.Cer
 	}
 	if view.chain != 0 {
 		w.watchForm(view.chain, "changed", update)
-		view.cleanup = func() { delete(w.formChanges, view.chain) }
 	}
 	update()
 	return view
 }
 
-func certificateDisplayName(cert *x509.Certificate) string {
-	if name := cert.Subject.CommonName; name != "" {
-		return name
-	}
-	return pki.DescribeCertificate(cert).Subject
-}
-
-func (w *window) certificateMetadata(box widget, parsed *x509.Certificate) {
+func (w *window) certificateMetadata(parent widget, parsed *x509.Certificate) {
+	w.subjectCard(parent, parsed)
+	box := w.card(parent, "Параметры сертификата", "", false)
 	cert := pki.DescribeCertificate(parsed)
 	uses := cert.ExtendedKeyUsages
 	purpose := ekuSummary(uses)
@@ -209,7 +260,7 @@ func (w *window) certificateMetadata(box widget, parsed *x509.Certificate) {
 	left, right := w.box(1, 8), w.box(1, 8)
 	w.pack(grid, left, 1, 1, 0)
 	w.pack(grid, right, 1, 1, 0)
-	w.detail(left, "Издатель", parsed.Issuer.String())
+	w.detail(left, "Издатель", readableName(parsed.Issuer))
 	w.detail(left, "Серийный номер", cert.Serial)
 	w.detail(right, "Действителен с", formatDate(cert.NotBefore))
 	w.detail(right, "Действителен до", formatDate(cert.NotAfter))
@@ -219,7 +270,6 @@ func (w *window) certificateMetadata(box widget, parsed *x509.Certificate) {
 	} else if !now.Before(cert.NotAfter) {
 		w.detail(right, "Срок действия", "Истёк")
 	}
-	w.detail(box, "Субъект", cert.Subject)
 	w.detail(box, "Extended Key Usage · OID", strings.Join(uses, ", "))
 	var names []string
 	if san := cert.SAN.String(); san != "" {
@@ -253,4 +303,54 @@ func certificateKeyDescription(parsed *x509.Certificate, algorithm pki.Algorithm
 	default:
 		return oid
 	}
+}
+
+// The public-key option contains only the certificate's SubjectPublicKeyInfo.
+func (w *window) exportPublic(parent widget, cert *x509.Certificate, base string, source *pki.PFX, preferKey bool) {
+	title := "Экспорт сертификата"
+	if cert.IsCA {
+		title = "Экспорт УЦ"
+	}
+	dialog, box := w.form(title, "Сохранить…")
+	w.transient(dialog, parent)
+	w.styleClass(w.note(box, certificateDisplayName(cert)), "section-title")
+	w.detail(box, "Серийный номер", cert.SerialNumber.Text(16))
+	options := []struct {
+		label, suffix string
+		format        pki.CertificateFormat
+	}{
+		{"Сертификат X.509 · PEM (.crt)", ".crt", pki.CertificatePEMFormat},
+		{"Сертификат X.509 · DER (.cer)", ".cer", pki.CertificateDERFormat},
+		{"Открытый ключ · PEM (.pub.pem)", ".pub.pem", pki.PublicKeyPEMFormat},
+	}
+	if preferKey {
+		options[2].label = "Открытый ключ УЦ · PEM (.pub.pem)"
+		options[0], options[1], options[2] = options[2], options[0], options[1]
+	}
+	var labels []string
+	for _, o := range options {
+		labels = append(labels, o.label)
+	}
+	choice := w.choice(labels, 0)
+	w.field(box, "Что сохранить", choice)
+	w.meta("Закрытый ключ в файл не записывается.", box)
+	w.runForm(dialog, box, func() error {
+		pos := int(w.comboGet(choice))
+		if pos < 0 || pos >= len(options) {
+			return errors.New("выберите формат")
+		}
+		selected := options[pos]
+		path := w.chooseFile(dialog, true, title, base+selected.suffix)
+		if path == "" {
+			return nil
+		}
+		if source != nil && source.IsSource(path) {
+			return errors.New("выберите другое имя, чтобы сохранить исходный PFX")
+		}
+		if err := pki.ExportCertificatePart(path, cert, selected.format, true); err != nil {
+			return err
+		}
+		w.setStatus("Сохранён и проверен файл " + filepath.Base(path) + ".")
+		return nil
+	})
 }

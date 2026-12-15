@@ -2,6 +2,7 @@ package pki
 
 import (
 	"bytes"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"os"
@@ -112,9 +113,22 @@ func (w *Workspace) Create(cn string, days int, url string, algorithm Algorithm)
 }
 
 func (w *Workspace) Import(certPath, keyPath, crlPath string) error {
+	return w.ImportSigningAuthority(certPath, keyPath, "", crlPath)
+}
+
+func (w *Workspace) ImportSigningAuthority(certPath, keyPath, publicPath, crlPath string) error {
 	data, err := readAuthority(certPath, keyPath)
 	if err != nil {
 		return err
+	}
+	if publicPath != "" {
+		cert, err := x509.ParseCertificate(data.CertificateDER)
+		if err != nil {
+			return err
+		}
+		if err := checkPublicKey(cert.RawSubjectPublicKeyInfo, publicPath); err != nil {
+			return err
+		}
 	}
 	return w.importAuthority(data, crlPath)
 }

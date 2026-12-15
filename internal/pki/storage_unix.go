@@ -113,3 +113,7 @@ func syncDirectory(path string) error {
 	defer dir.Close()
 	return dir.Sync()
 }
+
+func createPrivateFile(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+}

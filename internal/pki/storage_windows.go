@@ -214,7 +214,10 @@ func createTempFile(dir, prefix string, mode os.FileMode) (*os.File, error) {
 	if mode.Perm()&0077 != 0 {
 		return os.CreateTemp(dir, prefix+"*")
 	}
-	path := filepath.Join(dir, prefix+rand.Text())
+	return createPrivateFile(filepath.Join(dir, prefix+rand.Text()))
+}
+
+func createPrivateFile(path string) (*os.File, error) {
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return nil, err

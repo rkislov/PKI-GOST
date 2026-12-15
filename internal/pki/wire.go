@@ -140,16 +140,20 @@ func publicMaterial(info publicKeyInfo) (*gost3410curves.Curve, []byte, error) {
 		(len(parameters) == 2 && !parameters[1].Equal(oidHash)) {
 		return nil, nil, errors.New("ожидается открытый ключ ГОСТ Р 34.10-2012/256")
 	}
-	curve, err := gost3410curves.CurveByOID(parameters[0].String())
+	return checkedGOSTPoint(info, parameters[0], 32)
+}
+
+func checkedGOSTPoint(info publicKeyInfo, oid asn1.ObjectIdentifier, size int) (*gost3410curves.Curve, []byte, error) {
+	curve, err := gost3410curves.CurveByOID(oid.String())
 	var raw []byte
-	if err != nil || curve.PointSize() != 32 || info.Key.BitLength != len(info.Key.Bytes)*8 ||
-		decode(info.Key.Bytes, &raw) != nil || len(raw) != 64 {
+	if err != nil || curve.PointSize() != size || info.Key.BitLength != len(info.Key.Bytes)*8 ||
+		decode(info.Key.Bytes, &raw) != nil || len(raw) != 2*size {
 		return nil, nil, errors.New("недопустимые параметры открытого ключа ГОСТ")
 	}
 	coords := bytes.Clone(raw)
-	reverse(coords[:32])
-	reverse(coords[32:])
-	point := gost3410curves.Point{X: new(big.Int).SetBytes(coords[:32]), Y: new(big.Int).SetBytes(coords[32:])}
+	reverse(coords[:size])
+	reverse(coords[size:])
+	point := gost3410curves.Point{X: new(big.Int).SetBytes(coords[:size]), Y: new(big.Int).SetBytes(coords[size:])}
 	if point.X.Cmp(curve.P) >= 0 || point.Y.Cmp(curve.P) >= 0 ||
 		!curve.IsOnCurve(point) || !curve.ScalarMult(curve.Q, point).IsInfinity() {
 		return nil, nil, errors.New("открытый ключ вне группы ГОСТ")

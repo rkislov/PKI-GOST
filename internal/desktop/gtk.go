@@ -10,6 +10,14 @@ import (
 type widget uintptr
 
 type gtk struct {
+	expander     func(string) widget
+	valign       func(widget, int32)
+	labelGet     func(widget) string
+	buttonSet    func(widget, string)
+	atom         func(string, int32) widget
+	clipboard    func(widget, widget) widget
+	clipboardSet func(widget, string, int32)
+
 	checkButton           func(string) widget
 	toggleGet             func(widget) int32
 	toggleSet             func(widget, int32)
@@ -111,6 +119,10 @@ func loadGTK() (*gtk, error) {
 		symbol string
 	}{
 		{&g.init, "gtk_init_check"},
+		{&g.expander, "gtk_expander_new"}, {&g.valign, "gtk_widget_set_valign"},
+		{&g.labelGet, "gtk_label_get_text"}, {&g.buttonSet, "gtk_button_set_label"},
+		{&g.atom, "gdk_atom_intern"}, {&g.clipboard, "gtk_widget_get_clipboard"},
+		{&g.clipboardSet, "gtk_clipboard_set_text"},
 		{&g.main, "gtk_main"}, {&g.quit, "gtk_main_quit"},
 		{&g.window, "gtk_window_new"}, {&g.title, "gtk_window_set_title"}, {&g.size, "gtk_window_set_default_size"},
 		{&g.windowSetIcon, "gtk_window_set_icon"},

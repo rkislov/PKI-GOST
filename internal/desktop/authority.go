@@ -6,10 +6,10 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"github.com/ebitengine/purego"
 	"path/filepath"
 	"time"
 
+	"github.com/ebitengine/purego"
 	"github.com/rkislov/PKI-GOST/internal/pki"
 )
 
@@ -19,8 +19,9 @@ func (w *window) addAuthorityPage() {
 	bar := w.box(0, 8)
 	w.pack(page, bar, 0, 0, 0)
 	w.styleClass(w.action(bar, "Создать УЦ…", w.createCA), "suggested-action")
-	w.action(bar, "Импорт УЦ…", w.importAuthority)
+	w.action(bar, "Импорт УЦ из PEM / DER…", w.importAuthority)
 	w.action(bar, "Импорт УЦ из PFX…", w.importPFXAuthority)
+	w.action(bar, "Публичные УЦ и ключи…", func() { w.publicAuthorityList("") })
 
 	scroll := w.scroll(0, 0)
 	w.scrollPolicy(scroll, 2, 1)
@@ -37,7 +38,15 @@ func (w *window) addAuthorityPage() {
 	actions := w.box(0, 8)
 	w.pack(current, actions, 0, 0, 0)
 	w.actions.chain = w.action(actions, "Экспорт цепочки…", w.exportCA)
-	w.actions.private = w.action(actions, "Экспорт ключа…", w.exportAuthorityKey)
+	w.actions.public = w.action(actions, "Сертификат и открытый ключ…", func() {
+		cert, err := x509.ParseCertificate(w.store.Authority().CertificateDER)
+		if err != nil {
+			w.showError(err)
+			return
+		}
+		w.exportPublic(w.win, cert, "ca", nil, true)
+	})
+	w.actions.private = w.action(actions, "Закрытый ключ…", w.exportAuthorityKey)
 
 	crl := w.card(cards, "Список отзыва", "", false)
 	w.caCRL = w.note(crl, "")
@@ -67,7 +76,7 @@ func (w *window) refreshAuthority() {
 	if count == 1 && !w.store.Initialized() {
 		count = 0
 	}
-	w.labelText(w.caCount, fmt.Sprintf("УЦ в рабочей области: %d", count))
+	w.labelText(w.caCount, fmt.Sprintf("Подписывающих УЦ в рабочей области: %d", count))
 	hint, name, details, fingerprint := "", "УЦ не выбран", "Создайте УЦ или импортируйте сертификат и ключ.", ""
 	list, crlDate, location := "CRL отсутствует", "", ""
 	if w.store.Initialized() {
@@ -143,40 +152,163 @@ func (w *window) publishNow() {
 }
 
 func (w *window) importAuthority() {
-	d, box := w.form("Импорт подписывающего УЦ", "Импортировать")
-	w.note(box, "Первым в цепочке укажите сертификат, соответствующий закрытому ключу.")
-	cert := w.fileField(d, box, "Сертификат или цепочка PEM / DER")
-	key := w.fileField(d, box, "Закрытый ключ PEM / DER")
-	crl := w.fileField(d, box, "Исходный полный CRL (при наличии)")
+	d, box := w.form("Импорт УЦ из PEM / DER", "Импортировать")
+	w.note(box, "Для просмотра достаточно сертификата УЦ или открытого ключа PEM. Для выпуска выберите сертификат УЦ и его закрытый ключ.")
+	cert := w.fileField(d, box, "Сертификат УЦ, цепочка или открытый ключ PEM")
+	public := w.fileField(d, box, "Открытый ключ для сверки с сертификатом (необязательно)")
+	key := w.fileField(d, box, "Закрытый ключ PEM / DER для выпуска")
+	crl := w.fileField(d, box, "Исходный полный CRL для выпуска (при наличии)")
+	defer w.releaseFileFields(cert, public, key, crl)
+	var imported string
 	w.runForm(d, box, func() error {
-		if *cert == "" || *key == "" {
-			return errors.New("выберите сертификат и закрытый ключ УЦ")
+		primary, check := cert.path, public.path
+		if primary == "" && key.path == "" {
+			primary, check = check, ""
 		}
-		if err := w.space.Import(*cert, *key, *crl); err != nil {
+		if primary == "" {
+			return errors.New("выберите сертификат УЦ или открытый ключ PUBLIC KEY в первом поле")
+		}
+		if key.path == "" {
+			if crl.path != "" {
+				return errors.New("исходный CRL можно добавить при импорте подписывающего УЦ с закрытым ключом")
+			}
+			a, err := w.space.ImportPublicAuthority(primary, check)
+			if err != nil {
+				return err
+			}
+			imported = a.Fingerprint()
+			w.setStatus("Импортировано для просмотра. Активный УЦ сохранён.")
+			return nil
+		}
+		if err := w.space.ImportSigningAuthority(primary, key.path, check, crl.path); err != nil {
 			return err
 		}
 		w.syncAuthorityChoice()
 		w.activateAuthority()
-		w.setStatus("УЦ импортирован.")
+		w.setStatus("Подписывающий УЦ импортирован.")
 		return nil
 	})
+	if imported != "" {
+		w.publicAuthorityList(imported)
+	}
 }
 
-func (w *window) fileField(dialog, parent widget, prompt string) *string {
-	path := new(string)
+func (w *window) publicAuthorityList(selected string) {
+	items, err := w.space.PublicAuthorities()
+	if err != nil {
+		w.showError(err)
+		return
+	}
+	d, box := w.details("Публичные УЦ и ключи")
+	defer w.destroy(d)
+	if len(items) == 0 {
+		w.note(box, "Пока нет записей. В «Импорт УЦ из PEM / DER» выберите сертификат УЦ или открытый ключ и оставьте поле закрытого ключа пустым.")
+		w.show(d)
+		w.dialogRun(d)
+		return
+	}
+	labels := make([]string, len(items))
+	var initial int32
+	for i, a := range items {
+		name := "Открытый ключ без сертификата"
+		if a.Certificate != nil {
+			name = certificateDisplayName(a.Certificate)
+		}
+		labels[i] = name + " · " + a.Fingerprint()[:12]
+		if a.Fingerprint() == selected {
+			initial = int32(i)
+		}
+	}
+	choice := w.choice(labels, initial)
+	w.field(box, "Импортировано для просмотра и сверки", choice)
+	content := w.certificateScroll(d, box)
+	w.meta("Эти записи не используются для выпуска и не добавляются в доверенные.", box)
+	export := w.dialogButton(d, "Экспорт…", 1)
+	var card widget
+	update := func() {
+		i := int(w.comboGet(choice))
+		if i < 0 {
+			return
+		}
+		a := items[i]
+		if card != 0 {
+			w.destroy(card)
+		}
+		card = w.box(1, 12)
+		w.pack(content, card, 0, 0, 0)
+		w.detail(card, "SHA-256 открытого ключа (SPKI)", a.Fingerprint())
+		if a.Certificate != nil {
+			w.buttonSet(export, "Экспорт УЦ…")
+			w.certificateMetadata(card, a.Certificate)
+		} else {
+			w.buttonSet(export, "Открытый ключ PEM…")
+			w.note(card, "В PUBLIC KEY нет имени владельца, срока действия и полномочий УЦ. Импортируйте соответствующий сертификат для дополнения записи.")
+			w.detail(card, "Открытый ключ PEM", string(a.KeyPEM()))
+		}
+		w.show(card)
+	}
+	w.watchForm(choice, "changed", update)
+	defer delete(w.formChanges, choice)
+	update()
+	w.show(d)
+	for w.dialogRun(d) == 1 {
+		i := int(w.comboGet(choice))
+		if i < 0 {
+			continue
+		}
+		a := items[i]
+		if a.Certificate != nil {
+			w.exportPublic(d, a.Certificate, "ca", nil, true)
+			continue
+		}
+		if path := w.chooseFile(d, true, "Экспорт открытого ключа УЦ", "ca.pub.pem"); path != "" {
+			if err := pki.Save(path, a.KeyPEM()); err != nil {
+				w.showError(err)
+			} else {
+				w.setStatus("Открытый ключ УЦ сохранён.")
+			}
+		}
+	}
+}
+
+type fileInput struct {
+	path          string
+	choose, reset widget
+}
+
+func (w *window) releaseFileFields(fields ...*fileInput) {
+	for _, f := range fields {
+		delete(w.formChanges, f.choose)
+		delete(w.formChanges, f.reset)
+	}
+}
+
+func (w *window) fileField(dialog, parent widget, prompt string) *fileInput {
+	input := &fileInput{choose: w.button("Выбрать файл…"), reset: w.button("×")}
 	row := w.box(0, 8)
 	description := w.text("Файл не выбран")
 	w.ellipsize(description, 3)
 	w.pack(row, description, 1, 1, 0)
-	w.action(row, "Выбрать файл…", func() {
+	w.pack(row, input.choose, 0, 0, 0)
+	w.pack(row, input.reset, 0, 0, 0)
+	w.tooltip(input.reset, "Убрать выбранный файл")
+	w.sensitive(input.reset, 0)
+	w.watchForm(input.choose, "clicked", func() {
 		if value := w.chooseFile(dialog, false, prompt, ""); value != "" {
-			*path = value
+			input.path = value
 			w.labelText(description, filepath.Base(value))
 			w.tooltip(description, value)
+			w.sensitive(input.reset, 1)
 		}
 	})
+	w.watchForm(input.reset, "clicked", func() {
+		input.path = ""
+		w.labelText(description, "Файл не выбран")
+		w.tooltip(description, "")
+		w.sensitive(input.reset, 0)
+	})
 	w.field(parent, prompt, row)
-	return path
+	return input
 }
 
 func (w *window) importBaseline() {
@@ -210,7 +342,7 @@ func (w *window) exportAuthorityKey() {
 	w.note(box, w.store.Authority().CN)
 	w.note(box, "Ключ будет записан в незашифрованный файл PKCS#8 PEM. Сохраните его в защищённом месте.")
 	w.runForm(d, box, func() error {
-		path := w.chooseFile(d, true, "Экспорт ключа УЦ", "ca-private.key")
+		path := w.chooseFile(d, true, "Экспорт ключа УЦ", "ca.private.pem")
 		if path == "" {
 			return nil
 		}
@@ -218,6 +350,7 @@ func (w *window) exportAuthorityKey() {
 		if err != nil {
 			return err
 		}
+		defer clear(key)
 		if err := pki.Save(path, key); err != nil {
 			return err
 		}
@@ -291,10 +424,12 @@ func (w *window) addCatalogPage() {
 func (w *window) officialDetails(ca pki.OfficialCA, cert *x509.Certificate) {
 	d, box := w.details(ca.Name)
 	defer w.destroy(d)
-	w.detail(box, "Сертификат", ca.Edition)
+	box = w.certificateScroll(d, box)
+	w.subjectCard(box, cert)
+	box = w.card(box, ca.Edition, "", false)
 	w.detail(box, "Адрес для скачивания CRL", ca.CRLURL)
 	w.pack(box, w.linkButton(ca.CRLURL, "Скачать список отзыва"), 0, 0, 0)
-	w.detail(box, "Издатель", cert.Issuer.String())
+	w.detail(box, "Издатель", readableName(cert.Issuer))
 	w.detail(box, "Серийный номер", cert.SerialNumber.Text(16))
 	w.detail(box, "Отпечаток SHA-256", ca.Fingerprint())
 	w.detail(box, "Срок действия", formatDate(cert.NotBefore)+" — "+formatDate(cert.NotAfter))
@@ -302,8 +437,7 @@ func (w *window) officialDetails(ca pki.OfficialCA, cert *x509.Certificate) {
 	w.styleClass(w.dialogButton(d, "Экспорт…", 1), "suggested-action")
 	w.show(d)
 	if w.dialogRun(d) == 1 {
-		w.export("Экспорт сертификата", exportFormat{"public-ca.pem", pki.CertificatePEM(ca.DER)},
-			exportFormat{"public-ca.cer", ca.DER})
+		w.exportPublic(w.win, cert, "public-ca", nil, false)
 	}
 }
 

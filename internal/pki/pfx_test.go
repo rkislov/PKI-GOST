@@ -56,6 +56,69 @@ func TestImportEmbeddedOpenSSLPFX(t *testing.T) {
 	if !bundle.HasKey() || !bytes.Equal(bundle.CertificateDER(), source.Authority().CertificateDER) {
 		t.Fatal("PFX did not return the original certificate and key")
 	}
+	parsed, err := bundle.ParseCertificates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	priv, pub := filepath.Join(dir, "out.private.pem"), filepath.Join(dir, "out.public.pem")
+	if err := bundle.SavePEMKeys(pfxPath, pub); err == nil {
+		t.Fatal("PFX overwrite")
+	}
+	if err := bundle.SavePEMKeys(keyPath, pub); err == nil {
+		t.Fatal("existing private file")
+	}
+	if _, err := os.Stat(pub); !os.IsNotExist(err) {
+		t.Fatal("incomplete pair")
+	}
+	if err := bundle.SavePEMKeys(priv, certPath); err == nil {
+		t.Fatal("existing public file")
+	}
+	if _, err := os.Stat(priv); !os.IsNotExist(err) {
+		t.Fatal("unexpected private file")
+	}
+	if err := bundle.SavePEMKeys(priv, pub); err != nil {
+		t.Fatal(err)
+	}
+	exported, err := os.ReadFile(priv)
+	if err != nil || !bytes.Equal(exported, key) {
+		t.Fatal("wrong private key")
+	}
+	clear(exported)
+	if err := checkPublicKey(parsed[0].RawSubjectPublicKeyInfo, pub); err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []CertificateFormat{CertificatePEMFormat, CertificateDERFormat, PublicKeyPEMFormat} {
+		path := filepath.Join(t.TempDir(), "output")
+		if err := ExportCertificatePart(path, parsed[0], format, false); err != nil {
+			t.Fatal(err)
+		}
+		if err := ExportCertificatePart(path, parsed[0], format, false); err == nil {
+			t.Fatal("overwrote existing file")
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected := bundle.CertificateDER()
+		if format != CertificateDERFormat {
+			b, rest := pem.Decode(data)
+			if b == nil || len(rest) > 0 {
+				t.Fatal("expected one PEM block")
+			}
+			if format == PublicKeyPEMFormat {
+				if b.Type != "PUBLIC KEY" {
+					t.Fatal(b.Type)
+				}
+				expected = parsed[0].RawSubjectPublicKeyInfo
+			} else if b.Type != "CERTIFICATE" {
+				t.Fatal(b.Type)
+			}
+			data = b.Bytes
+		}
+		if !bytes.Equal(data, expected) {
+			t.Fatalf("incorrect %s", format)
+		}
+	}
 	store, err := Open(filepath.Join(t.TempDir(), "journal"))
 	if err != nil {
 		t.Fatal(err)

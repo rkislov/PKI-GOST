@@ -43,6 +43,16 @@ func (w *window) details(title string) (widget, widget) {
 	return d, box
 }
 
+func (w *window) certificateScroll(dialog, parent widget) widget {
+	w.size(dialog, 760, 670)
+	scroller := w.scroll(0, 0)
+	w.scrollPolicy(scroller, 2, 1)
+	w.pack(parent, scroller, 1, 1, 0)
+	content := w.box(1, 12)
+	w.add(scroller, content)
+	return content
+}
+
 func (w *window) detail(box widget, label, value string) {
 	if value == "" {
 		return
@@ -91,8 +101,9 @@ func (w *window) certificateDetails() {
 	}
 	d, box := w.details("Сведения о сертификате")
 	defer w.destroy(d)
-	title := w.note(box, cert.Subject)
-	w.styleClass(title, "value-title")
+	box = w.certificateScroll(d, box)
+	w.certificateMetadata(box, parsed)
+	w.detail(box, "Серийный номер предыдущего выпуска", cert.Previous)
 	var savedCRL []byte
 	if checked, ok := w.checks[sha256.Sum256(cert.DER)]; ok {
 		tone := "check-good"
@@ -108,8 +119,6 @@ func (w *window) certificateDetails() {
 	} else if cert.External {
 		w.meta("Статус отзыва ещё не проверен.", box)
 	}
-	w.certificateMetadata(box, parsed)
-	w.detail(box, "Серийный номер предыдущего выпуска", cert.Previous)
 	w.show(d)
 	if w.dialogRun(d) == 1 && len(savedCRL) != 0 {
 		path := w.chooseFile(d, true, "Экспорт проверенного CRL", "issuer.crl")
@@ -241,6 +250,6 @@ func (w *window) checkManual() {
 func (w *window) displayCRL(checked checkedCRL) {
 	w.checks[sha256.Sum256(checked.cert.DER)] = checked
 	w.refresh()
-	w.setStatus(checked.cert.Subject + " · " + checked.summary())
+	w.setStatus(journalName(checked.cert) + " · " + checked.summary())
 	w.tooltip(w.status, checked.description())
 }

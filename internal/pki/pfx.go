@@ -61,8 +61,13 @@ func (p *PFX) PrivateKeyPEM() []byte {
 	return pemBytes("PRIVATE KEY", p.privateKey)
 }
 
+func (p *PFX) IsSource(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && p.source != nil && os.SameFile(p.source, info)
+}
+
 func (p *PFX) SaveTK26(path string, password []byte) error {
-	if info, err := os.Stat(path); err == nil && p.source != nil && os.SameFile(p.source, info) {
+	if p.IsSource(path) {
 		return errors.New("выберите новое имя, чтобы сохранить исходный PKCS#12")
 	}
 	data, err := gostssl.EncodeTK26(gostssl.Identity{
@@ -94,7 +99,7 @@ func (w *Workspace) ImportPFX(p *PFX, crlPath string) error {
 	return w.importAuthority(data, crlPath)
 }
 
-func (p *PFX) authorityChain() ([]*x509.Certificate, error) {
+func (p *PFX) ParseCertificates() ([]*x509.Certificate, error) {
 	var certs []*x509.Certificate
 	for _, der := range p.certificates {
 		cert, err := x509.ParseCertificate(der)
@@ -102,6 +107,14 @@ func (p *PFX) authorityChain() ([]*x509.Certificate, error) {
 			return nil, fmt.Errorf("некорректный сертификат из цепочки PKCS#12: %w", err)
 		}
 		certs = append(certs, cert)
+	}
+	return certs, nil
+}
+
+func (p *PFX) authorityChain() ([]*x509.Certificate, error) {
+	certs, err := p.ParseCertificates()
+	if err != nil {
+		return nil, err
 	}
 	ordered := certs[:1:1]
 	remaining := certs[1:]
@@ -126,4 +139,31 @@ func (p *PFX) authorityChain() ([]*x509.Certificate, error) {
 		remaining = append(remaining[:parent], remaining[parent+1:]...)
 	}
 	return ordered, nil
+}
+
+// SavePEMKeys exports the PKCS#8 identity. Write the optional public part
+// first, so a collision on either path never leaves an unwanted private key.
+func (p *PFX) SavePEMKeys(privatePath, publicPath string) error {
+	if !p.HasKey() {
+		return errors.New("в PFX нет закрытого ключа")
+	}
+	if privatePath == "" || privatePath == publicPath || p.IsSource(privatePath) || (publicPath != "" && p.IsSource(publicPath)) {
+		return errors.New("выберите разные имена новых файлов для экспорта ключей")
+	}
+	if publicPath != "" {
+		data, err := publicKeyPEM(p.CertificateDER())
+		if err != nil {
+			return err
+		}
+		if err := saveNew(publicPath, data); err != nil {
+			return err
+		}
+	}
+	key := p.PrivateKeyPEM()
+	defer clear(key)
+	err := saveNew(privatePath, key)
+	if err != nil && publicPath != "" {
+		return errors.Join(err, os.Remove(publicPath))
+	}
+	return err
 }

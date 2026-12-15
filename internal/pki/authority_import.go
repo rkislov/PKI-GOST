@@ -14,6 +14,9 @@ func readAuthority(certPath, keyPath string) (record, error) {
 	if err != nil {
 		return record{}, err
 	}
+	if block, _, _ := decodeImportPEM(certData); block != nil && block.Type == "PUBLIC KEY" {
+		return record{}, errors.New("для выпуска нужен сертификат УЦ (CERTIFICATE). Открытый ключ укажите в поле сверки")
+	}
 	certs, err := readChain(certData)
 	if err != nil {
 		return record{}, err
@@ -22,6 +25,7 @@ func readAuthority(certPath, keyPath string) (record, error) {
 	if err != nil {
 		return record{}, err
 	}
+	defer clear(private)
 	return authorityMaterial(certs, private)
 }
 
