@@ -10,13 +10,16 @@ import (
 type widget uintptr
 
 type gtk struct {
-	expander     func(string) widget
-	valign       func(widget, int32)
-	labelGet     func(widget) string
-	buttonSet    func(widget, string)
-	atom         func(string, int32) widget
-	clipboard    func(widget, widget) widget
-	clipboardSet func(widget, string, int32)
+	visible, noShowAll func(widget, int32)
+	scrollAdjustment   func(widget) widget
+	adjustmentSet      func(widget, float64)
+	expander           func(string) widget
+	valign             func(widget, int32)
+	labelGet           func(widget) string
+	buttonSet          func(widget, string)
+	atom               func(string, int32) widget
+	clipboard          func(widget, widget) widget
+	clipboardSet       func(widget, string, int32)
 
 	checkButton           func(string) widget
 	toggleGet             func(widget) int32
@@ -129,6 +132,8 @@ func loadGTK() (*gtk, error) {
 		{&g.transient, "gtk_window_set_transient_for"}, {&g.modal, "gtk_window_set_modal"},
 		{&g.box, "gtk_box_new"}, {&g.pack, "gtk_box_pack_start"},
 		{&g.border, "gtk_container_set_border_width"}, {&g.add, "gtk_container_add"},
+		{&g.visible, "gtk_widget_set_visible"}, {&g.noShowAll, "gtk_widget_set_no_show_all"},
+		{&g.scrollAdjustment, "gtk_scrolled_window_get_vadjustment"}, {&g.adjustmentSet, "gtk_adjustment_set_value"},
 		{&g.show, "gtk_widget_show_all"}, {&g.destroy, "gtk_widget_destroy"},
 		{&g.sensitive, "gtk_widget_set_sensitive"}, {&g.tooltip, "gtk_widget_set_tooltip_text"},
 		{&g.label, "gtk_label_new"}, {&g.labelText, "gtk_label_set_text"},

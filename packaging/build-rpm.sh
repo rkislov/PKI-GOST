@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-version=0.6.2
+version=0.7.0
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 arch=${1:-$(uname -m)}
 out=${2:-"$root/dist"}

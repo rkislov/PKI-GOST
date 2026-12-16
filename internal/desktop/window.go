@@ -36,6 +36,8 @@ const (
 )
 
 type window struct {
+	journals      map[widget]*journal
+	authorityPage widget
 	*gtk
 	space                                                     *pki.Workspace
 	store                                                     *pki.Store
@@ -98,7 +100,8 @@ func newWindow(g *gtk, space *pki.Workspace) *window {
 	g.applyStyle(g.screen(), style, 600)
 	g.unref(style)
 	w := &window{
-		gtk: g, space: space, store: space.Active(), win: g.window(0),
+		journals: make(map[widget]*journal),
+		gtk:      g, space: space, store: space.Active(), win: g.window(0),
 		checks: make(map[[32]byte]checkedCRL), formChanges: make(map[widget]func()),
 	}
 	w.crlCallback = purego.NewCallback(func(uintptr) uintptr { return uintptr(w.pollCRL()) })
@@ -141,6 +144,14 @@ func newWindow(g *gtk, space *pki.Workspace) *window {
 	label := w.text("Активный УЦ")
 	w.styleClass(label, "rail-label")
 	w.pack(context, label, 0, 0, 0)
+	w.authorityPage = w.choice(nil, -1)
+	w.noShowAll(w.authorityPage, 1)
+	w.pack(context, w.authorityPage, 0, 1, 0)
+	w.on(w.authorityPage, "changed", func() {
+		if !w.syncingAuthority {
+			w.authorityRange()
+		}
+	})
 	w.authorityChoice = w.choice(nil, -1)
 	w.styleClass(w.authorityChoice, "authority-choice")
 	w.pack(context, w.authorityChoice, 0, 1, 0)
@@ -170,9 +181,9 @@ func newWindow(g *gtk, space *pki.Workspace) *window {
 	w.styleClass(w.status, "statusbar")
 	w.ellipsize(w.status, 3)
 	w.pack(main, w.status, 0, 0, 0)
-	w.on(w.reqFilter, "changed", w.refresh)
-	w.on(w.certFilter, "changed", w.refresh)
-	w.on(w.certSearch, "changed", w.refresh)
+	w.on(w.reqFilter, "changed", func() { w.resetJournal(w.reqList) })
+	w.on(w.certFilter, "changed", func() { w.resetJournal(w.certList) })
+	w.on(w.certSearch, "changed", func() { w.resetJournal(w.certList) })
 	w.onRow(w.reqList, w.updateButtons)
 	w.onRow(w.certList, w.updateButtons)
 	w.on(w.authorityChoice, "changed", w.switchAuthority)
@@ -233,33 +244,21 @@ func (w *window) addCertificatePage() {
 func (w *window) showPage(name string) { w.stackSet(w.pages, name) }
 
 func (w *window) syncAuthorityChoice() {
+	refs := w.space.Authorities()
 	w.syncingAuthority = true
-	defer func() { w.syncingAuthority = false }()
-	w.authorityRefs = w.space.Authorities()
-	w.comboClear(w.authorityChoice)
-	for _, ref := range w.authorityRefs {
-		label := strings.TrimSpace(ref.CN)
-		sameName := 0
-		for _, other := range w.authorityRefs {
-			if other.CN == ref.CN {
-				sameName++
-			}
-		}
-		if r := []rune(label); len(r) > 22 {
-			label = string(r[:21]) + "…"
-		}
-		if sameName > 1 {
-			label += " · " + ref.ID[max(0, len(ref.ID)-4):]
-		}
-		w.comboAppend(w.authorityChoice, label)
+	w.comboClear(w.authorityPage)
+	for _, label := range pageLabels(len(refs)) {
+		w.comboAppend(w.authorityPage, label)
 	}
-	for i, ref := range w.authorityRefs {
+	active := 0
+	for i, ref := range refs {
 		if ref.ID == w.space.ActiveID() {
-			w.comboSet(w.authorityChoice, int32(i))
-			w.tooltip(w.authorityChoice, ref.CN)
-			break
+			active = i
 		}
 	}
+	w.comboSet(w.authorityPage, int32(active/10))
+	w.visible(w.authorityPage, bool32(len(refs) > 10))
+	w.authorityRange()
 }
 
 func (w *window) switchAuthority() {
@@ -280,6 +279,8 @@ func (w *window) switchAuthority() {
 
 func (w *window) activateAuthority() {
 	w.store = w.space.Active()
+	w.journals[w.reqList].start = 0
+	w.journals[w.certList].start = 0
 	w.checks = make(map[[32]byte]checkedCRL)
 	w.clearList(w.reqList)
 	w.clearList(w.certList)
@@ -348,6 +349,9 @@ func (w *window) makeList(parent widget) widget {
 	w.scrollPolicy(scroll, 2, 1)
 	w.add(scroll, list)
 	w.pack(parent, scroll, 1, 1, 0)
+	j := &journal{pager: w.navigation(parent), scroll: scroll}
+	j.redraw = func() { w.drawPage(list) }
+	w.journals[list] = j
 	return list
 }
 
@@ -362,7 +366,7 @@ func bool32(v bool) int32 {
 
 func (w *window) selection(list widget) int {
 	if row := w.selected(list); row != 0 {
-		return int(w.rowIndex(row))
+		return w.journals[list].start + int(w.rowIndex(row))
 	}
 	return -1
 }
@@ -414,7 +418,7 @@ func (w *window) updateButtons() {
 	}
 }
 
-func (w *window) listItem(list widget, summary, details, hint, status, tone string) {
+func (w *window) renderItem(list widget, summary, details, hint, status, tone string) {
 	item := w.box(0, 12)
 	w.styleClass(item, "entry-row")
 	text := w.box(1, 3)
@@ -436,6 +440,11 @@ func (w *window) listItem(list widget, summary, details, hint, status, tone stri
 }
 
 func (w *window) clearList(list widget) {
+	w.removeRows(list)
+	w.journals[list].rows = nil
+}
+
+func (w *window) removeRows(list widget) {
 	for row := w.listRow(list, 0); row != 0; row = w.listRow(list, 0) {
 		w.destroy(row)
 	}
@@ -474,7 +483,7 @@ func (w *window) refresh() {
 		w.listItem(w.reqList, item.Subject, details, item.Subject+"\n"+status+"\n"+details, status, tone)
 	}
 	if len(w.requests) == 0 {
-		w.emptyRow(w.reqList, "В этой очереди нет заявок.")
+		w.journals[w.reqList].empty = "В этой очереди нет заявок."
 	}
 	search := strings.ToLower(strings.TrimSpace(w.entryText(w.certSearch)))
 	for i := len(certificates) - 1; i >= 0; i-- {
@@ -514,7 +523,7 @@ func (w *window) refresh() {
 		w.listItem(w.certList, journalName(item), details, hint, badge, tone)
 	}
 	if len(w.certificates) == 0 {
-		w.emptyRow(w.certList, "В этой группе нет сертификатов.")
+		w.journals[w.certList].empty = "В этой группе нет сертификатов."
 	}
 	pendingCount := 0
 	for _, req := range requests {
@@ -524,8 +533,8 @@ func (w *window) refresh() {
 	}
 	w.labelText(w.requestCount, fmt.Sprintf("На рассмотрении: %d   ·   Всего: %d", pendingCount, len(requests)))
 	w.labelText(w.certCount, fmt.Sprintf("В журнале: %d", len(certificates)))
-	w.show(w.reqList)
-	w.show(w.certList)
+	w.drawPage(w.reqList)
+	w.drawPage(w.certList)
 	if hasRequest {
 		w.selectRequest(selectedRequest)
 	}
@@ -535,7 +544,7 @@ func (w *window) refresh() {
 	w.updateButtons()
 }
 
-func (w *window) emptyRow(list widget, message string) {
+func (w *window) renderEmpty(list widget, message string) {
 	item := w.text(message)
 	w.styleClass(item, "empty-row")
 	w.listInsert(list, item, -1)
@@ -719,7 +728,7 @@ func (w *window) newRequest(preset pki.Preset) {
 	}
 	w.comboSet(w.reqFilter, 0)
 	w.showPage(pageRequests)
-	w.selectRow(w.reqList, w.listRow(w.reqList, 0))
+	w.selectEntry(w.reqList, 0)
 }
 
 func (w *window) importRequest() {
@@ -744,7 +753,7 @@ func (w *window) importRequest() {
 func (w *window) selectRequest(req pki.Request) {
 	for i, item := range w.requests {
 		if item.ID == req.ID {
-			w.selectRow(w.reqList, w.listRow(w.reqList, int32(i)))
+			w.selectEntry(w.reqList, i)
 			return
 		}
 	}
@@ -822,9 +831,10 @@ func (w *window) issue(req pki.Request, previous, names string, defaultUsages []
 		return nil
 	})
 	if issued {
+		w.entrySet(w.certSearch, "")
 		w.comboSet(w.certFilter, 0)
 		w.showPage(pageCertificates)
-		w.selectRow(w.certList, w.listRow(w.certList, 0))
+		w.selectEntry(w.certList, 0)
 	}
 }
 

@@ -146,7 +146,7 @@ func (w *window) showImportedCertificate(cert pki.Certificate) {
 func (w *window) selectCertificate(cert pki.Certificate) {
 	for i, item := range w.certificates {
 		if bytes.Equal(item.DER, cert.DER) {
-			w.selectRow(w.certList, w.listRow(w.certList, int32(i)))
+			w.selectEntry(w.certList, i)
 			return
 		}
 	}

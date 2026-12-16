@@ -1,6 +1,6 @@
 Name: cus-gost-server
-Version: 0.6.0
-Release: alt1.2
+Version: 0.7.0
+Release: alt1
 Summary: Headless CUS-GOST issuing CA
 License: Apache-2.0
 Group: System/Configuration/Other
@@ -34,7 +34,7 @@ for service in cus-gost-server cus-gost-agent; do
 done
 install -Dm0644 -t %{buildroot}%{_unitdir} cus-gost-rng.timer cus-gost-rng.service
 install -Dm0644 cus-gost-agent.timer %{buildroot}%{_unitdir}/cus-gost-agent.timer
-install -Dm0644 -t %{buildroot}%{_docdir}/cus-gost-server server*.example.json rng.example.conf protocols.md go-jose.txt go-crypto.txt keycloak-realm.example.json directory.md domain-logon.md directory.example.conf ldap-dependencies.txt nginx.example.conf oauth2-proxy.example.cfg deployment.md operator.md LICENSE NOTICE go-gostcrypto.txt go-runtime.txt
+install -Dm0644 -t %{buildroot}%{_docdir}/cus-gost-server server*.example.json rng.example.conf protocols.md acme-client.md go-jose.txt go-crypto.txt keycloak-realm.example.json directory.md domain-logon.md directory.example.conf ldap-dependencies.txt nginx.example.conf oauth2-proxy.example.cfg deployment.md operator.md LICENSE NOTICE go-gostcrypto.txt go-runtime.txt
 install -Dm0644 -t %{buildroot}%{_docdir}/cus-gost-agent agent.example.json linux-agent.md LICENSE NOTICE go-gostcrypto.txt go-runtime.txt
 install -Dm0644 -t %{buildroot}%{_datadir}/cus-gost-server/public-ca public-ca/*
 

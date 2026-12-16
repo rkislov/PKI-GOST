@@ -1,0 +1,20 @@
+[Unit]
+Description=Renew CUS-GOST TLS certificate over ACME
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/var/lib/cus-gost-acme/fullchain.pem
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/cus-gost-acme renew --state /var/lib/cus-gost-acme
+TimeoutStartSec=11min
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+UMask=0022

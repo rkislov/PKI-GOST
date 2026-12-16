@@ -116,7 +116,10 @@ func (w *window) addCertificateFilePreview(dialog, box widget, certs []*x509.Cer
 	}
 	w.pack(header, caExport, 0, 0, 0)
 	var buttons []widget
+	var position func() int
+	release := func() {}
 	view.cleanup = func() {
+		release()
 		delete(w.formChanges, caExport)
 		delete(w.formChanges, view.chain)
 		for _, b := range buttons {
@@ -148,7 +151,7 @@ func (w *window) addCertificateFilePreview(dialog, box widget, certs []*x509.Cer
 		if bundle != nil && bundle.HasKey() {
 			items[0] = "С закрытым ключом · " + certificateDisplayName(certs[0])
 		}
-		view.chain = w.choice(items, 0)
+		view.chain, position, release = w.pagedChoice(box, items, 0)
 		w.field(box, fmt.Sprintf("Сертификаты в файле · %d", len(certs)), view.chain)
 	}
 
@@ -209,7 +212,10 @@ func (w *window) addCertificateFilePreview(dialog, box widget, certs []*x509.Cer
 	var card widget
 	update := func() {
 		if view.chain != 0 {
-			index = max(0, int(w.comboGet(view.chain)))
+			if position() < 0 {
+				return
+			}
+			index = position()
 		}
 		if card != 0 {
 			w.destroy(card)

@@ -64,7 +64,7 @@ func (w *window) addProfilesPage() {
 	})
 	w.actions.presetDelete = w.action(bar, "Удалить…", w.deletePreset)
 	w.presetList = w.makeList(page)
-	w.on(w.presetFilter, "changed", w.refreshPresets)
+	w.on(w.presetFilter, "changed", func() { w.resetJournal(w.presetList) })
 	w.onRow(w.presetList, w.updatePresetButtons)
 }
 
@@ -149,9 +149,9 @@ func (w *window) refreshPresets() {
 		w.listItem(w.presetList, p.Name, info, info, source, "neutral")
 	}
 	if len(w.presetEntries) == 0 {
-		w.emptyRow(w.presetList, "Сохранённых пресетов пока нет.")
+		w.journals[w.presetList].empty = "Сохранённых пресетов пока нет."
 	}
-	w.show(w.presetList)
+	w.drawPage(w.presetList)
 	w.updatePresetButtons()
 }
 
@@ -168,10 +168,10 @@ func (w *window) issuePresets(box widget, eku *ekuFields, days widget, request p
 	if len(presets) == 0 {
 		return func() {}
 	}
-	choice := w.choice(titles, 0)
+	choice, position, release := w.pagedChoice(box, titles, 0)
 	w.field(box, "Применить пресет", choice)
 	w.watchForm(choice, "changed", func() {
-		i := int(w.comboGet(choice)) - 1
+		i := position() - 1
 		if i >= 0 && i < len(presets) {
 			p := presets[i]
 			names := p.SAN
@@ -182,5 +182,5 @@ func (w *window) issuePresets(box widget, eku *ekuFields, days widget, request p
 			w.entrySet(days, strconv.Itoa(p.Days))
 		}
 	})
-	return func() { delete(w.formChanges, choice) }
+	return func() { release(); delete(w.formChanges, choice) }
 }

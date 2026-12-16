@@ -301,7 +301,9 @@ func caMaterial(data record) (asn1.RawValue, publicKeyInfo, error) {
 
 var dnsLabel = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
 
-func ParseNames(value string) (Names, error) {
+func ParseNames(value string) (Names, error) { return parseNames(value, false) }
+
+func parseNames(value string, allowWildcard bool) (Names, error) {
 	var names Names
 	namesSeen := make(map[string]bool)
 	for _, field := range strings.FieldsFunc(value, func(r rune) bool {
@@ -326,7 +328,11 @@ func ParseNames(value string) (Names, error) {
 			if len(name) > 253 {
 				return Names{}, errors.New("DNS-имя в SAN слишком длинное")
 			}
-			for _, label := range strings.Split(name, ".") {
+			base := name
+			if allowWildcard {
+				base = strings.TrimPrefix(name, "*.")
+			}
+			for _, label := range strings.Split(base, ".") {
 				if !dnsLabel.MatchString(label) {
 					return Names{}, fmt.Errorf("некорректное DNS-имя в SAN: %s", name)
 				}
@@ -501,7 +507,7 @@ func (s *Store) issueWithEKU(req Request, sanText string, days int, previous str
 	if !s.Initialized() {
 		return Certificate{}, errors.New("сначала создайте УЦ")
 	}
-	san, err := ParseNames(sanText)
+	san, err := parseNames(sanText, acme)
 	if err != nil {
 		return Certificate{}, err
 	}

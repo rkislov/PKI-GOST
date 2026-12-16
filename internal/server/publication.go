@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"github.com/rkislov/PKI-GOST/internal/directory"
 	"net/http"
 	"slices"
 	"time"
@@ -100,7 +101,12 @@ func (s *Server) inventory(w http.ResponseWriter, r *http.Request, _ principal) 
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := page.ExecuteTemplate(w, "inventory", inv); err != nil {
+	nodes, pg := paginate(r, "nodes", inv.Nodes)
+	inv.Nodes = nodes
+	if err := page.ExecuteTemplate(w, "inventory", struct {
+		directory.Inventory
+		NodePage pagination
+	}{inv, pg}); err != nil {
 		s.logger.Error("render inventory", "error", err)
 	}
 }

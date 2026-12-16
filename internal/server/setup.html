@@ -20,9 +20,9 @@
 <h2>Проверка чтения пройдена</h2>
 <p>{{.URL}} · {{.Base}}<br>Оператор — <strong>{{.User}}</strong> · Заявитель — <strong>{{.Applicant}}</strong></p>
 <p class="dn">Группа операторов — {{.Operators}}<br>Группа заявителей — {{.Applicants}}</p>
-<details><summary>Посмотреть объекты каталога ({{len .Nodes}})</summary>
-{{range .Nodes}}<p class="dn">{{.DN}} · {{if .Exists}}доступен{{else}}не найден или скрыт{{end}}</p>{{end}}</details>
-<form method="post" action="/directory/setup/apply">
+<details id="nodes" {{if gt .NodePage.Pages 1}}open{{end}}><summary>Посмотреть объекты каталога ({{.NodePage.Total}})</summary>
+{{range .Nodes}}<p class="dn">{{.DN}} · {{if .Exists}}доступен{{else}}не найден или скрыт{{end}}</p>{{end}}{{template "pager" .NodePage}}</details>
+<form id="review" method="post" action="/directory/setup/apply">
 <input type="hidden" name="revision" value="{{.Revision}}">
 <input type="hidden" name="base" value="{{.Base}}"><input type="hidden" name="provider" value="{{.Provider}}">
 <input type="hidden" name="applicants" value="{{.Applicants}}"><input type="hidden" name="operators" value="{{.Operators}}">
@@ -105,17 +105,19 @@
 {{else}}<strong>Отключён</strong><p>Задайте профили и клиентов в секции acme файла server.json.</p>{{end}}</section>
 </div>
 {{if .Directory}}
-<section><h2>Клиенты ACME</h2>
-<div class="table"><table><thead><tr><th>Клиент</th><th>Разрешённые DNS-имена</th><th>Проверки</th><th>Аккаунт</th></tr></thead>
+<section id="clients"><h2>Клиенты ACME</h2>
+<div class="table"><table><thead><tr><th>Клиент</th><th>Разрешённые имена и IP</th><th>Проверки</th><th>Аккаунт</th></tr></thead>
 <tbody>{{range .Clients}}<tr><td>{{.ID}}</td><td class="dn">{{.Names}}</td><td>{{.Methods}}</td><td>{{.State}}</td></tr>{{end}}</tbody></table></div>
-<p class="actions">{{range .Profiles}}<span>{{.Name}} · {{.Days}} дн.</span>{{end}}</p>
+{{template "pager" .ClientPage}}
+<p class="actions" id="rules">{{range .Profiles}}<span>{{.Name}} · {{.Days}} дн.</span>{{end}}</p>{{if gt .RulePage.Total 5}}{{template "pager" .RulePage}}{{end}}
 </section>
-<section><h2>Последние выпуски ACME</h2>
+<section id="orders"><h2>Выпуски ACME</h2>
 {{if .Recent}}<div class="table"><table><thead><tr><th>Имя и серийный номер</th><th>Клиент</th><th>Профиль</th><th>Срок до (UTC)</th><th>Статус</th></tr></thead>
 <tbody>{{range .Recent}}<tr><td><strong>{{.Name}}</strong><small><code>{{.Serial}}</code></small></td><td>{{.Account}}</td><td>{{.Profile}}</td><td>{{.Expires}}</td><td>{{.State}}</td></tr>{{end}}</tbody></table></div>
+{{template "pager" .OrderPage}}
 <p>Для отзыва найдите серийный номер в разделе <a href="/#issued">«Выданные сертификаты»</a>.</p>
 {{else}}<p>Выпусков пока нет.</p>{{end}}</section>
 {{end}}
-<small>Параметры меняет администратор сервера. После изменения server.json перезапустите службу. См. разделы 42–44 руководства.</small>
+<small>Параметры меняет администратор сервера. После изменения server.json перезапустите службу. См. разделы 42–45 руководства.</small>
 </main></body></html>
 {{end}}

@@ -7,9 +7,11 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
+	"github.com/rkislov/PKI-GOST/internal/acmeproof"
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -80,7 +82,7 @@ func (a *acmeServer) loadOrder(id, owner string) (order, bool) {
 		return order{}, false
 	}
 	for _, auth := range o.Auth {
-		if !slices.Contains(a.clients[owner].DNSNames, auth.Name) || auth.Method != "" && !slices.Contains(a.methods(owner), auth.Method) {
+		if len(a.clients[owner].methods(auth.Name)) == 0 || auth.Method != "" && !slices.Contains(a.clients[owner].methods(auth.Name), auth.Method) {
 			return order{}, false
 		}
 	}
@@ -91,7 +93,7 @@ func (a *acmeServer) orderJSON(o order) object {
 	var names []object
 	var authz []string
 	for i, v := range o.Auth {
-		names = append(names, object{"type": "dns", "value": v.Name})
+		names = append(names, object{"type": pki.ACMEIdentifierType(v.Name), "value": v.Name})
 		authz = append(authz, a.prefix+"authz/"+o.ID+"/"+strconv.Itoa(i))
 	}
 	res := object{"status": o.status(), "identifiers": names, "authorizations": authz, "finalize": a.prefix + "finalize/" + o.ID}
@@ -115,8 +117,8 @@ func (a *acmeServer) newOrder(w http.ResponseWriter, id string, body []byte) {
 	o := order{ID: acmeToken(), Account: id, Thumb: thumb(a.accounts[id].Key), Expires: time.Now().UTC().Truncate(time.Second).Add(time.Hour)}
 	for _, item := range req.Identifiers {
 		name := strings.ToLower(item.Value)
-		if item.Type != "dns" || !slices.Contains(a.clients[id].DNSNames, name) || slices.Contains(o.names(), name) {
-			fail(w, 400, "rejectedIdentifier", "Запрошено недопустимое или повторяющееся DNS-имя")
+		if item.Type != pki.ACMEIdentifierType(name) || len(a.clients[id].methods(name)) == 0 || slices.Contains(o.names(), name) {
+			fail(w, 400, "rejectedIdentifier", "Запрошено недопустимое или повторяющееся имя или IP")
 			return
 		}
 		o.Auth = append(o.Auth, authorization{Name: name, Token: acmeToken()})
@@ -129,25 +131,49 @@ func (a *acmeServer) newOrder(w http.ResponseWriter, id string, body []byte) {
 	respond(w, 201, a.orderJSON(o))
 }
 
-func (a *acmeServer) methods(id string) []string {
-	c := a.clients[id]
+func (c ACMEClient) methods(name string) []string {
 	var methods []string
-	if c.DNS01 {
-		methods = append(methods, "dns-01")
+	ip, e := netip.ParseAddr(name)
+	if e == nil {
+		if !slices.Contains(c.IPAddresses, ip) {
+			return nil
+		}
+	} else {
+		if !slices.Contains(c.DNSNames, name) {
+			return nil
+		}
+		if c.DNS01 {
+			methods = append(methods, "dns-01")
+		}
+		if c.DNSAccount {
+			methods = append(methods, "dns-account-01")
+		}
+		if strings.HasPrefix(name, "*.") {
+			return methods
+		}
 	}
-	if len(c.HTTPIPs) > 0 {
+	if len(c.HTTPIPs) > 0 && (e != nil || slices.Contains(c.HTTPIPs, ip)) {
 		methods = append(methods, "http-01")
+	}
+	if len(c.TLSIPs) > 0 && (e != nil || slices.Contains(c.TLSIPs, ip)) {
+		methods = append(methods, "tls-alpn-01")
 	}
 	return methods
 }
 
+// Separate each method's proof even when the authorization offers several.
+func (v authorization) token(method string) string {
+	digest := sha256.Sum256([]byte(method + "." + v.Token))
+	return b64.EncodeToString(digest[:])
+}
+
 func (a *acmeServer) challenge(o order, i int, method string) object {
 	v := o.Auth[i]
-	res := object{"type": method, "url": fmt.Sprintf("%schallenge/%s/%d/%s", a.prefix, o.ID, i, method), "status": "pending", "token": v.Token}
+	res := object{"type": method, "url": fmt.Sprintf("%schallenge/%s/%d/%s", a.prefix, o.ID, i, method), "status": "pending", "token": v.token(method)}
 	if v.Method == method {
 		if v.Failed {
 			res["status"] = "invalid"
-			res["error"] = problem("unauthorized", "Подтверждение владения DNS-именем не прошло", 403)
+			res["error"] = problem("unauthorized", "Подтверждение владения именем или адресом не прошло", 403)
 		} else {
 			res["status"] = "valid"
 			res["validated"] = v.Validated
@@ -168,12 +194,17 @@ func (a *acmeServer) authorization(o order, i int) object {
 		status = "expired"
 	}
 	var challenges []object
-	for _, method := range a.methods(o.Account) {
+	for _, method := range a.clients[o.Account].methods(v.Name) {
 		if v.Method == "" || v.Method == method {
 			challenges = append(challenges, a.challenge(o, i, method))
 		}
 	}
-	return object{"identifier": object{"type": "dns", "value": v.Name}, "status": status, "expires": o.Expires, "challenges": challenges}
+	name, wild := strings.CutPrefix(v.Name, "*.")
+	res := object{"identifier": object{"type": pki.ACMEIdentifierType(v.Name), "value": name}, "status": status, "expires": o.Expires, "challenges": challenges}
+	if wild {
+		res["wildcard"] = true
+	}
+	return res
 }
 
 func (a *acmeServer) orderResource(w http.ResponseWriter, r *http.Request, id, path string, body []byte) {
@@ -214,7 +245,7 @@ func (a *acmeServer) orderResource(w http.ResponseWriter, r *http.Request, id, p
 			respond(w, 200, a.authorization(o, i))
 			return
 		}
-		if parts[0] != "challenge" || !slices.Contains(a.methods(id), parts[3]) {
+		if parts[0] != "challenge" || !slices.Contains(a.clients[id].methods(o.Auth[i].Name), parts[3]) {
 			malformed(w)
 			return
 		}
@@ -246,7 +277,7 @@ func (a *acmeServer) validate(w http.ResponseWriter, r *http.Request, o order, i
 	cfg := a.clients[o.Account]
 	// A slow DNS or web server must not hold either the CA or ACME lock.
 	a.mu.Unlock()
-	valid := a.verifyDomain(r.Context(), cfg, v.Name, method, v.Token, o.Thumb)
+	valid := a.verifyDomain(r.Context(), cfg, v.Name, method, v.token(method), o.Thumb)
 	a.mu.Lock()
 	current, ok := a.loadOrder(o.ID, o.Account)
 	if !ok || current.status() == "invalid" {
@@ -272,12 +303,19 @@ func (a *acmeServer) verifyDomain(ctx context.Context, c ACMEClient, name, metho
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	expected := token + "." + key
-	if method == "dns-01" {
+	if method == "dns-01" || method == "dns-account-01" {
 		hash := sha256.Sum256([]byte(expected))
-		records, err := a.lookupTXT(ctx, "_acme-challenge."+name+".")
+		records, err := a.lookupTXT(ctx, acmeproof.TXT(method, a.prefix+"account/"+c.ID, name))
 		return err == nil && slices.Contains(records, b64.EncodeToString(hash[:]))
 	}
-	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", name+".")
+	literal, err := netip.ParseAddr(name)
+	ips := []netip.Addr{literal}
+	host := name
+	if err != nil {
+		ips, err = net.DefaultResolver.LookupNetIP(ctx, "ip", name+".")
+	} else if literal.Is6() {
+		host = "[" + name + "]"
+	}
 	if err != nil {
 		return false
 	}
@@ -285,13 +323,19 @@ func (a *acmeServer) verifyDomain(ctx context.Context, c ACMEClient, name, metho
 		// Resolve once, allow only explicitly approved destinations, dial the
 		// literal IP, preserve Host, ignore proxy variables and never redirect.
 		addr := ip.Unmap()
-		if !slices.Contains(c.HTTPIPs, addr) {
+		if method == "tls-alpn-01" {
+			if slices.Contains(c.TLSIPs, addr) && verifyALPN(ctx, addr, name, expected) {
+				return true
+			}
+			continue
+		}
+		if method != "http-01" || !slices.Contains(c.HTTPIPs, addr) {
 			continue
 		}
 		tr := &http.Transport{DisableCompression: true, DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(addr.String(), "80"))
 		}}
-		req, err := http.NewRequestWithContext(ctx, "GET", "http://"+name+"/.well-known/acme-challenge/"+token, nil)
+		req, err := http.NewRequestWithContext(ctx, "GET", "http://"+host+"/.well-known/acme-challenge/"+token, nil)
 		if err != nil {
 			return false
 		}
@@ -322,7 +366,7 @@ func (a *acmeServer) finalize(w http.ResponseWriter, o order, body []byte) {
 	req, err := pki.ReadACMERequest(der, o.names())
 	rule, ok := a.rules[req.Algorithm]
 	if e != nil || err != nil || !ok {
-		fail(w, 400, "badCSR", "Проверьте подпись, алгоритм, CN и точное совпадение DNS SAN")
+		fail(w, 400, "badCSR", "Проверьте подпись, алгоритм, CN и точное совпадение SAN")
 		return
 	}
 	csr, _ := x509.ParseCertificateRequest(der)

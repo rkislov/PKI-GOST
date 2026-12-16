@@ -35,15 +35,16 @@
       {{else}}<div>Публикация в LDAP отключена</div>{{end}}
     </section>
     {{end}}
-    <section>
+    <section id="profiles">
       <h1>Заявки на сертификаты</h1>
+      {{if gt .ProfilePage.Total 5}}{{template "pager" .ProfilePage}}{{end}}
       <form method="post" action="/requests" class="enroll">
         <label>Профиль<select name="profile" required>{{range .Profiles}}<option value="{{.ID}}">{{.Name}} · {{.Algorithm}} · {{.Days}} дн.</option>{{end}}</select></label>
         <label>Запрос PKCS#10 в PEM<textarea name="csr" rows="5" spellcheck="false" required></textarea></label>
         <button>Зарегистрировать запрос</button>
       </form>
     </section>
-    <section>
+    <section id="requests">
       <h2>{{if .Operator}}Очередь заявок{{else}}Мои заявки{{end}}</h2>
       {{if .IssuanceStatus}}<p class="warning" role="status">{{.IssuanceStatus}}</p>{{end}}
       {{if .Rows}}<div class="table"><table>
@@ -54,21 +55,21 @@
           <td>{{if eq .State "pending"}}На рассмотрении{{else if eq .State "issued"}}Выпущен{{else if eq .State "rejected"}}Отклонён<small>{{.Rejection}}</small>{{else}}Отозван{{end}}</td>
           <td>{{if eq .State "issued"}}<a href="/requests/{{.ID}}/certificate.pem">Скачать PEM</a>{{end}}
             {{if and $.Operator (eq .State "pending")}}<div class="actions">
-              <form method="post" action="/requests/{{.ID}}/approve"><button{{if $.IssuanceStatus}} disabled{{end}}>Выпустить</button></form>
-              <form method="post" action="/requests/{{.ID}}/reject"><input name="reason" placeholder="Причина отклонения" aria-label="Причина отклонения" maxlength="250" required><button class="secondary">Отклонить</button></form>
+              <form method="post" action="/requests/{{.ID}}/approve{{if $.Query}}?{{$.Query}}{{end}}"><button{{if $.IssuanceStatus}} disabled{{end}}>Выпустить</button></form>
+              <form method="post" action="/requests/{{.ID}}/reject{{if $.Query}}?{{$.Query}}{{end}}"><input name="reason" placeholder="Причина отклонения" aria-label="Причина отклонения" maxlength="250" required><button class="secondary">Отклонить</button></form>
             </div>{{end}}</td>
         </tr>{{end}}</tbody>
-      </table></div>{{else}}<p>Заявок пока нет.</p>{{end}}
+      </table></div>{{template "pager" .RequestPage}}{{else}}<p>Заявок пока нет.</p>{{end}}
     </section>
     {{if .Operator}}<section>
       <h2 id="issued">Выданные сертификаты</h2>
       {{if .Certificates}}<div class="table"><table>
         <thead><tr><th>Имя</th><th>Серийный номер</th><th>Срок до (UTC)</th><th>Отзыв</th></tr></thead>
         <tbody>{{range .Certificates}}<tr><td>{{.CN}}</td><td><code>{{.Serial}}</code></td><td>{{.NotAfter.Format "2006-01-02"}}</td>
-          <td>{{if .RevokedAt.IsZero}}<form method="post" action="/certificates/{{.Serial}}/revoke" class="actions">
+          <td>{{if .RevokedAt.IsZero}}<form method="post" action="/certificates/{{.Serial}}/revoke{{if $.Query}}?{{$.Query}}{{end}}" class="actions">
             <select name="reason" aria-label="Причина отзыва"><option value="0">Без указания</option><option value="1">Компрометация ключа</option><option value="4">Замена</option><option value="5">Прекращение работы</option></select><button class="secondary">Отозвать</button>
           </form>{{else}}Отозван{{end}}</td></tr>{{end}}</tbody>
-      </table></div>{{else}}<p>Выпусков пока нет.</p>{{end}}
+      </table></div>{{template "pager" .CertPage}}{{else}}<p>Выпусков пока нет.</p>{{end}}
     </section>{{end}}
     <section>
       <h2>Публикации УЦ</h2>
@@ -93,7 +94,7 @@
   <header><strong>ЦУС-ГОСТ</strong><div>{{.BaseDN}}</div></header>
   <main>
     <a href="/">← К управлению сертификатами</a>
-    <section>
+    <section id="nodes">
       <h1>Структура каталога · {{if eq .Provider "samba"}}Samba AD{{else}}FreeIPA{{end}}</h1>
       <p>Проверено через LDAPS в режиме чтения. Видимость объектов зависит от прав служебной учётной записи.</p>
       <div class="table"><table>
@@ -103,9 +104,22 @@
           <td>{{if .Exists}}Доступен{{else}}Не найден или скрыт{{end}}</td>
           <td>{{range .Classes}}<code>{{.}}</code> {{end}}</td>
         </tr>{{end}}</tbody>
-      </table></div>
+      </table></div>{{template "pager" .NodePage}}
     </section>
   </main>
 </body>
 </html>
+{{end}}
+
+{{define "pageLink"}}
+{{if .Current}}<strong aria-current="true">{{.Text}}</strong>{{else}}<a href="{{.URL}}">{{.Text}}</a>{{end}}
+{{end}}
+{{define "pager"}}
+{{if .Total}}
+<nav class="pager" aria-label="Страницы списка">
+<span>{{.Start}}–{{.End}} из {{.Total}}</span>
+{{if gt .Pages 1}}<div>{{range .Links}}{{if and $.Review (not .Current)}}<button form="review" formmethod="post" formaction="/directory/setup{{.URL}}" formnovalidate>{{.Text}}</button>{{else}}{{template "pageLink" .}}{{end}}{{end}}</div>{{end}}
+{{if gt .Total 5}}<div>По {{range .Sizes}}{{if and $.Review (not .Current)}}<button form="review" formmethod="post" formaction="/directory/setup{{.URL}}" formnovalidate>{{.Text}}</button>{{else}}{{template "pageLink" .}}{{end}}{{end}}</div>{{end}}
+</nav>
+{{end}}
 {{end}}

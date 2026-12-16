@@ -1,0 +1,10 @@
+{
+  "directory": "https://issue-a.pki.example.org/acme/directory",
+  "client_id": "edge-01",
+  "names": ["web.example.org", "api.example.org"],
+  "algorithm": "ecdsa",
+  "challenge": "http-01",
+  "webroot": "/var/www/acme",
+  "tls_ca": "https-ca.pem",
+  "issuer_root": "root.pem"
+}

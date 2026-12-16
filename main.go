@@ -11,7 +11,7 @@ import (
 	"github.com/rkislov/PKI-GOST/internal/pki"
 )
 
-var version = "0.6.2-dev"
+var version = "0.7.0-dev"
 var reportDesktopError = func(error) {}
 
 func main() {

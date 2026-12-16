@@ -79,6 +79,7 @@ func (s *Server) loadSetup() error {
 }
 
 type setupView struct {
+	NodePage pagination
 	binding
 	User, URL, Revision, Applicant, Error string
 	Ready, Admin, Reviewed                bool
@@ -143,6 +144,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request, p principal) {
 		return
 	} else {
 		v.Reviewed = true
+		v.Nodes, v.NodePage = paginate(r, "nodes", v.Nodes)
 	}
 	s.render(w, "setup", v)
 }

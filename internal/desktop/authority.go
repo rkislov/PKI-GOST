@@ -223,14 +223,15 @@ func (w *window) publicAuthorityList(selected string) {
 			initial = int32(i)
 		}
 	}
-	choice := w.choice(labels, initial)
+	choice, position, release := w.pagedChoice(box, labels, initial)
+	defer release()
 	w.field(box, "Импортировано для просмотра и сверки", choice)
 	content := w.certificateScroll(d, box)
 	w.meta("Эти записи не используются для выпуска и не добавляются в доверенные.", box)
 	export := w.dialogButton(d, "Экспорт…", 1)
 	var card widget
 	update := func() {
-		i := int(w.comboGet(choice))
+		i := position()
 		if i < 0 {
 			return
 		}
@@ -256,7 +257,7 @@ func (w *window) publicAuthorityList(selected string) {
 	update()
 	w.show(d)
 	for w.dialogRun(d) == 1 {
-		i := int(w.comboGet(choice))
+		i := position()
 		if i < 0 {
 			continue
 		}
@@ -391,6 +392,7 @@ func (w *window) addCatalogPage() {
 	scroll := w.scroll(0, 0)
 	w.scrollPolicy(scroll, 2, 1)
 	w.pack(page, scroll, 1, 1, 0)
+	var rows []widget
 	contents := w.box(1, 8)
 	w.add(scroll, contents)
 	for _, ca := range pki.OfficialCatalog() {
@@ -401,6 +403,7 @@ func (w *window) addCatalogPage() {
 		row := w.box(0, 12)
 		w.styleClass(row, "catalog-row")
 		w.pack(contents, row, 0, 0, 0)
+		rows = append(rows, row)
 		stack := w.box(1, 3)
 		w.pack(row, stack, 1, 1, 0)
 		label := w.note(stack, ca.Name)
@@ -423,6 +426,19 @@ func (w *window) addCatalogPage() {
 		})
 		w.publicButtons = append(w.publicButtons, button)
 	}
+	nav := w.navigation(page)
+	for _, row := range rows {
+		w.show(row)
+		w.noShowAll(row, 1)
+	}
+	nav.redraw = func() {
+		start, end := w.bounds(nav, len(rows))
+		for i, row := range rows {
+			w.visible(row, bool32(i >= start && i < end))
+		}
+		w.adjustmentSet(w.scrollAdjustment(scroll), 0)
+	}
+	nav.redraw()
 }
 
 func (w *window) officialDetails(ca pki.OfficialCA, cert *x509.Certificate) {

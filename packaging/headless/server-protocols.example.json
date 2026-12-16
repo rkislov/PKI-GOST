@@ -36,7 +36,10 @@
         "http_01_ips": [
           "192.0.2.10"
         ],
-        "dns_01": true
+        "dns_01": true,
+        "dns_account_01": false,
+        "tls_alpn_01_ips": [],
+        "ip_addresses": []
       }
     ]
   }

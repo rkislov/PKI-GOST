@@ -488,19 +488,26 @@ type row struct {
 	State string
 }
 
-func (s *Server) home(w http.ResponseWriter, _ *http.Request, p principal) {
-	var rows []row
+func (s *Server) home(w http.ResponseWriter, r *http.Request, p principal) {
+	var visible []pki.Request
 	for _, req := range s.store.Requests() {
 		if p.operator || p.name == req.Owner {
-			rows = append(rows, row{req, s.status(req).State})
+			visible = append(visible, req)
 		}
 	}
-	slices.Reverse(rows)
+	slices.Reverse(visible)
+	visible, reqPage := paginate(r, "requests", visible)
+	var rows []row
+	for _, req := range visible {
+		rows = append(rows, row{req, s.status(req).State})
+	}
+	profiles, profilePage := paginate(r, "profiles", s.settings.Profiles)
 	var certs []pki.Certificate
 	if p.operator {
 		certs = slices.Clone(s.store.Certificates())
 		slices.Reverse(certs)
 	}
+	certs, certPage := paginate(r, "issued", certs)
 	var issuanceStatus string
 	if p.operator {
 		if err := s.verifyRoot(); err != nil {
@@ -508,6 +515,8 @@ func (s *Server) home(w http.ResponseWriter, _ *http.Request, p principal) {
 		}
 	}
 	view := struct {
+		RequestPage, CertPage, ProfilePage  pagination
+		Query                               template.URL
 		Directory                           *directory.Config
 		Publication                         publicationStatus
 		Name, User, CRLNext, IssuanceStatus string
@@ -516,9 +525,9 @@ func (s *Server) home(w http.ResponseWriter, _ *http.Request, p principal) {
 		Rows                                []row
 		Certificates                        []pki.Certificate
 	}{
-		s.settings.Directory, s.publication, s.store.Authority().CN, p.login,
+		reqPage, certPage, profilePage, template.URL(pageParams(r).Encode()), s.settings.Directory, s.publication, s.store.Authority().CN, p.login,
 		s.store.Authority().CRLNext.UTC().Format("2006-01-02 15:04 UTC"),
-		issuanceStatus, p.operator, s.settings.Profiles, rows, certs,
+		issuanceStatus, p.operator, profiles, rows, certs,
 	}
 	var output bytes.Buffer
 	if err := page.ExecuteTemplate(&output, "index.html", view); err != nil {
@@ -595,5 +604,13 @@ func (s *Server) finish(w http.ResponseWriter, r *http.Request, p principal, ope
 		return
 	}
 	s.logger.Info("operation completed", "actor", p.name, "operation", operation, "id", id)
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	target := "/"
+	if q := pageParams(r).Encode(); q != "" {
+		anchor := "requests"
+		if operation == "revoke" {
+			anchor = "issued"
+		}
+		target += "?" + q + "#" + anchor
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }

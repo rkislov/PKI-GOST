@@ -35,11 +35,14 @@ type ACMEConfig struct {
 }
 
 type ACMEClient struct {
-	ID       string       `json:"id"`
-	EABFile  string       `json:"eab_file"`
-	DNSNames []string     `json:"dns_names"`
-	DNS01    bool         `json:"dns_01,omitempty"`
-	HTTPIPs  []netip.Addr `json:"http_01_ips,omitempty"`
+	ID          string       `json:"id"`
+	EABFile     string       `json:"eab_file"`
+	DNSNames    []string     `json:"dns_names"`
+	IPAddresses []netip.Addr `json:"ip_addresses,omitempty"`
+	TLSIPs      []netip.Addr `json:"tls_alpn_01_ips,omitempty"`
+	DNSAccount  bool         `json:"dns_account_01,omitempty"`
+	DNS01       bool         `json:"dns_01,omitempty"`
+	HTTPIPs     []netip.Addr `json:"http_01_ips,omitempty"`
 }
 
 type account struct {
@@ -91,11 +94,6 @@ func allowedKey(j jose.JSONWebKey) bool {
 	return false
 }
 
-func dnsName(s string) bool {
-	n, err := pki.ParseNames(s)
-	return err == nil && len(n.DNS) == 1 && n.DNS[0] == s && strings.Contains(s, ".")
-}
-
 func readEAB(path string) ([]byte, error) {
 	var secret struct {
 		Key string `json:"key"`
@@ -137,17 +135,22 @@ func newACME(s *Server, cfg ACMEConfig) (*acmeServer, error) {
 	}
 	used := make(map[[32]byte]bool)
 	for _, c := range cfg.Clients {
-		if !identifier(c.ID) || a.clients[c.ID].ID != "" || len(c.DNSNames) == 0 || (!c.DNS01 && len(c.HTTPIPs) == 0) {
-			return nil, errors.New("ACME требует уникальный id, список dns_names и способ проверки")
+		if !identifier(c.ID) || a.clients[c.ID].ID != "" || len(c.DNSNames)+len(c.IPAddresses) == 0 {
+			return nil, errors.New("ACME требует уникальный id, список имён или адресов и способ проверки")
 		}
 		for _, n := range c.DNSNames {
-			if !dnsName(n) {
+			if pki.ACMEIdentifierType(n) != "dns" || len(c.methods(n)) == 0 {
 				return nil, fmt.Errorf("ACME: укажите точное DNS-имя в нижнем регистре: %s", n)
 			}
 		}
-		for _, ip := range c.HTTPIPs {
+		for _, ip := range c.IPAddresses {
+			if pki.ACMEIdentifierType(ip.String()) != "ip" || len(c.methods(ip.String())) == 0 {
+				return nil, errors.New("для IP укажите совпадающий адрес HTTP-01 или TLS-ALPN-01")
+			}
+		}
+		for _, ip := range append(append([]netip.Addr{}, c.HTTPIPs...), c.TLSIPs...) {
 			if !ip.IsGlobalUnicast() || ip.Is4In6() || ip.Zone() != "" {
-				return nil, errors.New("недопустимый IP HTTP-01")
+				return nil, errors.New("недопустимый адрес проверки ACME")
 			}
 		}
 		a.clients[c.ID] = c

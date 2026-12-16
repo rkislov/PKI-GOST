@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -9,10 +10,11 @@ import (
 )
 
 // Read-only operator view. Never render bind secrets or enrollment files.
-func (s *Server) protocols(w http.ResponseWriter, _ *http.Request, p principal) {
+func (s *Server) protocols(w http.ResponseWriter, r *http.Request, p principal) {
 	type enrollment struct{ ID, Names, Methods, State string }
 	type issued struct{ Account, Name, Serial, Profile, Expires, State string }
 	v := struct {
+		ClientPage, RulePage, OrderPage      pagination
 		User, Name, OCSP, Directory, Warning string
 		Clients                              []enrollment
 		Profiles                             []Profile
@@ -32,7 +34,19 @@ func (s *Server) protocols(w http.ResponseWriter, _ *http.Request, p principal) 
 					state = "Отключён"
 				}
 			}
-			v.Clients = append(v.Clients, enrollment{c.ID, strings.Join(c.DNSNames, ", "), strings.Join(a.methods(c.ID), ", "), state})
+			names := slices.Clone(c.DNSNames)
+			for _, ip := range c.IPAddresses {
+				names = append(names, ip.String())
+			}
+			var methods []string
+			for _, name := range names {
+				for _, m := range c.methods(name) {
+					if !slices.Contains(methods, m) {
+						methods = append(methods, m)
+					}
+				}
+			}
+			v.Clients = append(v.Clients, enrollment{c.ID, strings.Join(names, ", "), strings.Join(methods, ", "), state})
 		}
 		a.mu.Unlock()
 	}
@@ -50,7 +64,7 @@ func (s *Server) protocols(w http.ResponseWriter, _ *http.Request, p principal) 
 			}
 		}
 		certs := s.store.Certificates()
-		for i := len(certs) - 1; i >= 0 && len(v.Recent) < 10; i-- {
+		for i := len(certs) - 1; i >= 0; i-- {
 			c := certs[i]
 			req, ok := reqs[c.RequestID]
 			if !ok || c.External {
@@ -66,5 +80,8 @@ func (s *Server) protocols(w http.ResponseWriter, _ *http.Request, p principal) 
 		}
 	}
 	s.mu.Unlock()
+	v.Clients, v.ClientPage = paginate(r, "clients", v.Clients)
+	v.Profiles, v.RulePage = paginate(r, "rules", v.Profiles)
+	v.Recent, v.OrderPage = paginate(r, "orders", v.Recent)
 	s.render(w, "protocols", v)
 }

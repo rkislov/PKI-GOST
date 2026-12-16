@@ -60,3 +60,19 @@ section > form:not(.enroll) { justify-items: start; }
 .protocols p:last-child { margin-bottom: 0; }
 .protocol { border-top: 4px solid #096953; }
 .protocols .actions span { border-radius: .4rem; padding: .35rem .65rem; background: #e6f4eb; color: #075342; font-size: .9rem; }
+.pager,.pager div {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pager {margin:14px 0 4px;justify-content:space-between;font-size:.88rem;color:#486860}
+.pager a,.pager strong,.pager button {display:inline-flex;align-items:center;justify-content:center;min-height:32px;min-width:32px;box-sizing:border-box;padding:4px 8px;border:1px solid #d5e4de;border-radius:7px;color:#076652;background:white;text-decoration:none}
+.pager a:hover,.pager button:hover {background:#e8f4ef}
+.pager strong {background:#116958;color:#fff;border-color:#116958}
+section[id],details[id]{scroll-margin-top:12px}
+
+/* Keep wide certificate tables inside their own scroll area. */
+main:not(.wizard) > *, .enroll, .enroll label, .enroll :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.enroll { max-width: min(100%, 46rem); }
+header, main { overflow-wrap: anywhere; }
+.table { overflow-wrap: normal; }
