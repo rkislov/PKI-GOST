@@ -4,21 +4,18 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto"
-	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"github.com/rkislov/PKI-GOST/internal/acmeproof"
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/rkislov/PKI-GOST/internal/acmeproof"
 	"github.com/rkislov/PKI-GOST/internal/pki"
 	"golang.org/x/crypto/acme"
 )
@@ -108,16 +105,14 @@ func (c config) challenge(ctx context.Context, cli *acme.Client, a *acme.Authori
 	return fmt.Errorf("УЦ не предлагает %s", c.Challenge)
 }
 
-func (c config) issue(ctx context.Context, cli *acme.Client, key crypto.Signer, roots *x509.CertPool) error {
+func (c config) issue(ctx context.Context, cli *acme.Client, key certificateKey) error {
+	csr, err := key.CSR(c.Names)
+	if err != nil {
+		return err
+	}
 	var ids []acme.AuthzID
-	var csrRequest x509.CertificateRequest
 	for _, n := range c.Names {
 		ids = append(ids, acme.AuthzID{Type: pki.ACMEIdentifierType(n), Value: n})
-		if ip := net.ParseIP(n); ip != nil {
-			csrRequest.IPAddresses = append(csrRequest.IPAddresses, ip)
-		} else {
-			csrRequest.DNSNames = append(csrRequest.DNSNames, n)
-		}
 	}
 	o, err := cli.AuthorizeOrder(ctx, ids)
 	if err != nil {
@@ -137,10 +132,6 @@ func (c config) issue(ctx context.Context, cli *acme.Client, key crypto.Signer, 
 	if err != nil {
 		return err
 	}
-	csr, err := x509.CreateCertificateRequest(rand.Reader, &csrRequest, key)
-	if err != nil {
-		return err
-	}
 	chain, _, err := cli.CreateOrderCert(ctx, o.FinalizeURL, csr, true)
 	if err != nil {
 		return err
@@ -151,7 +142,7 @@ func (c config) issue(ctx context.Context, cli *acme.Client, key crypto.Signer, 
 			return err
 		}
 	}
-	leaf, err := c.validate(buf.Bytes(), key, roots, time.Now())
+	leaf, err := c.validate(buf.Bytes(), key, time.Now())
 	if err != nil {
 		return err
 	}
@@ -162,12 +153,12 @@ func (c config) issue(ctx context.Context, cli *acme.Client, key crypto.Signer, 
 	return nil
 }
 
-func (c config) validate(raw []byte, key crypto.Signer, pool *x509.CertPool, now time.Time) (*x509.Certificate, error) {
-	mid := x509.NewCertPool()
+func (c config) validate(raw []byte, key certificateKey, now time.Time) (*x509.Certificate, error) {
+	var parents []*x509.Certificate
 	var leaf *x509.Certificate
 	for len(bytes.TrimSpace(raw)) != 0 {
 		b, rest := pem.Decode(raw)
-		if b == nil || b.Type != "CERTIFICATE" {
+		if b == nil || b.Type != "CERTIFICATE" || len(b.Headers) > 0 || !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("-----BEGIN CERTIFICATE-----")) {
 			return nil, errors.New("ошибка PEM цепочки")
 		}
 		cert, err := x509.ParseCertificate(b.Bytes)
@@ -177,25 +168,14 @@ func (c config) validate(raw []byte, key crypto.Signer, pool *x509.CertPool, now
 		if leaf == nil {
 			leaf = cert
 		} else {
-			mid.AddCert(cert)
+			parents = append(parents, cert)
 		}
 		raw = rest
 	}
-	pub, err := x509.MarshalPKIXPublicKey(key.Public())
-	if err != nil || leaf == nil || leaf.IsCA || !bytes.Equal(leaf.RawSubjectPublicKeyInfo, pub) || len(leaf.DNSNames)+len(leaf.IPAddresses) != len(c.Names) || len(leaf.URIs)+len(leaf.EmailAddresses) > 0 {
-		return nil, errors.New("проверьте ключ и имена сертификата")
+	if leaf == nil {
+		return nil, errors.New("пустая цепочка сертификатов")
 	}
-	for _, n := range c.Names {
-		if ip := net.ParseIP(n); ip != nil {
-			if !slices.ContainsFunc(leaf.IPAddresses, ip.Equal) {
-				return nil, fmt.Errorf("в SAN отсутствует адрес %s", n)
-			}
-		} else if !slices.Contains(leaf.DNSNames, n) {
-			return nil, fmt.Errorf("в SAN отсутствует %s", n)
-		}
-	}
-	_, err = leaf.Verify(x509.VerifyOptions{Roots: pool, Intermediates: mid, CurrentTime: now, DNSName: c.Names[0], KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}})
-	return leaf, err
+	return leaf, key.Verify(leaf, parents, c.Names, now)
 }
 
 func (c config) execute(ctx context.Context, cmd, serial string, force bool) error {
@@ -206,24 +186,20 @@ func (c config) execute(ctx context.Context, cmd, serial string, force bool) err
 	if cmd == "issue" && err == nil {
 		return errors.New("сертификат уже установлен, используйте renew")
 	}
-	pool, err := roots(c.path(c.Root))
-	if err != nil {
-		return err
-	}
-	key, err := keyFile(c.path("privkey.pem"), c.Algorithm, cmd == "issue")
+	key, err := c.certificateKey(cmd == "issue")
 	if err != nil {
 		return err
 	}
 	if cmd != "issue" {
 		now := time.Now()
-		leaf, err := c.validate(b, key, pool, now)
+		leaf, err := c.validate(b, key, now)
 		if err != nil {
 			var invalid x509.CertificateInvalidError
 			if cmd != "renew" || leaf == nil || !now.After(leaf.NotAfter) || !errors.As(err, &invalid) || invalid.Reason != x509.Expired {
 				return err
 			}
 			// An expired leaf still has to match the trusted issuer and the private key.
-			leaf, err = c.validate(b, key, pool, leaf.NotBefore.Add(leaf.NotAfter.Sub(leaf.NotBefore)/2))
+			leaf, err = c.validate(b, key, leaf.NotBefore.Add(leaf.NotAfter.Sub(leaf.NotBefore)/2))
 			if err != nil {
 				return err
 			}
@@ -269,5 +245,5 @@ func (c config) execute(ctx context.Context, cmd, serial string, force bool) err
 	if err != nil {
 		return err
 	}
-	return c.issue(ctx, cli, key, pool)
+	return c.issue(ctx, cli, key)
 }

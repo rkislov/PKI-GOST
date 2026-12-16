@@ -396,22 +396,7 @@ func GenerateRequestWithEKU(cn, sanText string, algorithm Algorithm, usages []st
 	if err != nil {
 		return Request{}, nil, err
 	}
-	var extensions extensionSet
-	extensions.add(oidEKU, false, identifiers)
-	if len(san.DNS)+len(san.IP) != 0 {
-		extensions.add(oidSAN, false, san.generalNames())
-	}
-	if extensions.err != nil {
-		return Request{}, nil, extensions.err
-	}
-	attr, err := asn1.Marshal(struct {
-		Type   asn1.ObjectIdentifier
-		Values [][]pkix.Extension `asn1:"set"`
-	}{oidExtension, [][]pkix.Extension{extensions.items}})
-	if err != nil {
-		return Request{}, nil, err
-	}
-	der, err := sign(requestInfo{0, subject, key.public, []asn1.RawValue{{FullBytes: attr}}}, key.private)
+	der, err := key.request(subject, san, identifiers)
 	if err != nil {
 		return Request{}, nil, err
 	}
@@ -422,6 +407,25 @@ func GenerateRequestWithEKU(cn, sanText string, algorithm Algorithm, usages []st
 	req.LocallyGenerated = true
 	pkcs8, err := key.pkcs8()
 	return req, pemBytes("PRIVATE KEY", pkcs8), err
+}
+
+func (key keyPair) request(subject asn1.RawValue, san Names, identifiers []asn1.ObjectIdentifier) ([]byte, error) {
+	var extensions extensionSet
+	extensions.add(oidEKU, false, identifiers)
+	if len(san.DNS)+len(san.IP) != 0 {
+		extensions.add(oidSAN, false, san.generalNames())
+	}
+	if extensions.err != nil {
+		return nil, extensions.err
+	}
+	attr, err := asn1.Marshal(struct {
+		Type   asn1.ObjectIdentifier
+		Values [][]pkix.Extension `asn1:"set"`
+	}{oidExtension, [][]pkix.Extension{extensions.items}})
+	if err != nil {
+		return nil, err
+	}
+	return sign(requestInfo{0, subject, key.public, []asn1.RawValue{{FullBytes: attr}}}, key.private)
 }
 
 func ReadRequest(input []byte) (Request, error) {

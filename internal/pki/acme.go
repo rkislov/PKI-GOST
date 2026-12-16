@@ -1,6 +1,7 @@
 package pki
 
 import (
+	"crypto/x509/pkix"
 	"encoding/asn1"
 	"errors"
 	"net/netip"
@@ -41,45 +42,8 @@ func ReadACMERequest(der []byte, authorized []string) (Request, error) {
 			return Request{}, bad
 		}
 	}
-	names := []string{}
-	var result Names
-	for _, ext := range csr.Extensions {
-		if !ext.Id.Equal(oidSAN) {
-			continue
-		}
-		var sans []asn1.RawValue
-		if decode(ext.Value, &sans) != nil {
-			return Request{}, bad
-		}
-		for _, san := range sans {
-			if san.Class != 2 || san.IsCompound {
-				return Request{}, bad
-			}
-			var name string
-			switch san.Tag {
-			case 2:
-				name = strings.ToLower(string(san.Bytes))
-				if ACMEIdentifierType(name) != "dns" {
-					return Request{}, bad
-				}
-				result.DNS = append(result.DNS, name)
-			case 7:
-				ip, ok := netip.AddrFromSlice(san.Bytes)
-				if !ok || ACMEIdentifierType(ip.String()) != "ip" {
-					return Request{}, bad
-				}
-				name = ip.String()
-				result.IP = append(result.IP, name)
-			default:
-				return Request{}, bad
-			}
-			if !slices.Contains(authorized, name) || slices.Contains(names, name) {
-				return Request{}, bad
-			}
-			names = append(names, name)
-		}
-	}
-	if len(names) != len(authorized) {
+	names, err := acmeSAN(csr.Extensions, authorized)
+	if err != nil {
 		return Request{}, bad
 	}
 	cn := strings.ToLower(csr.Subject.CommonName)
@@ -92,7 +56,59 @@ func ReadACMERequest(der []byte, authorized []string) (Request, error) {
 	if _, err = subjectName(cn); err != nil {
 		return Request{}, err
 	}
+	var result Names
+	for _, n := range names {
+		if _, err := netip.ParseAddr(n); err == nil {
+			result.IP = append(result.IP, n)
+		} else {
+			result.DNS = append(result.DNS, n)
+		}
+	}
 	return Request{ID: Fingerprint(der), DER: der, Subject: "CN=" + cn, CN: cn, Algorithm: alg, CreatedAt: nowUTC(), Profile: Server, SAN: result}, nil
+}
+
+// acmeSAN checks the raw GeneralNames too: x509 ignores some SAN types.
+func acmeSAN(extensions []pkix.Extension, authorized []string) ([]string, error) {
+	bad := errors.New("SAN не соответствует заказу ACME")
+	names := []string{}
+	for _, ext := range extensions {
+		if !ext.Id.Equal(oidSAN) {
+			continue
+		}
+		var sans []asn1.RawValue
+		if decode(ext.Value, &sans) != nil {
+			return nil, bad
+		}
+		for _, san := range sans {
+			if san.Class != 2 || san.IsCompound {
+				return nil, bad
+			}
+			var name string
+			switch san.Tag {
+			case 2:
+				name = strings.ToLower(string(san.Bytes))
+				if ACMEIdentifierType(name) != "dns" {
+					return nil, bad
+				}
+			case 7:
+				ip, ok := netip.AddrFromSlice(san.Bytes)
+				if !ok || ACMEIdentifierType(ip.String()) != "ip" {
+					return nil, bad
+				}
+				name = ip.String()
+			default:
+				return nil, bad
+			}
+			if !slices.Contains(authorized, name) || slices.Contains(names, name) {
+				return nil, bad
+			}
+			names = append(names, name)
+		}
+	}
+	if len(names) != len(authorized) {
+		return nil, bad
+	}
+	return names, nil
 }
 
 // Use an order-scoped ID to permit renewals that reuse a CSR. The server

@@ -16,7 +16,7 @@
 
 ## Отдельный клиент ACME
 
-[Инструкция для Linux, Windows и macOS](docs/acme-client.md) описывает установку `cus-gost-acme`, первичную привязку EAB, выпуск, продление и отзыв. Выберите пакет с префиксом `cus-gost-acme-0.7.0-` в [релизе](https://github.com/rkislov/PKI-GOST/releases/tag/v0.7.0). Поддерживаются x86-64 и ARM64, проверки HTTP-01, TLS-ALPN-01, DNS-01 и DNS-ACCOUNT-01 для RSA и ECDSA. Доступны IP-адреса, wildcard через DNS и автоматизация TXT с помощью внешней программы. Пакеты `1.el` предназначены для РЕД ОС и CentOS. Исходная сборка клиента описана в [скрипте сборки](packaging/build-acme.sh).
+[Инструкция для Linux, Windows и macOS](docs/acme-client.md) описывает установку `cus-gost-acme`, первичную привязку EAB, выпуск, продление и отзыв. Для ГОСТ выберите клиент версии 0.7.1 с `"algorithm": "gost-256"` и [примером конфигурации](cmd/cus-gost-acme/client.gost.example.json). Он работает с ГОСТ-издателем версии 0.7.0. В [выпуск 0.7.0](https://github.com/rkislov/PKI-GOST/releases/tag/v0.7.0) входит предыдущий клиент для RSA и ECDSA. Поддерживаются x86-64 и ARM64, проверки HTTP-01, TLS-ALPN-01, DNS-01 и DNS-ACCOUNT-01 для ГОСТ 2012/256, RSA и ECDSA. Доступны IP-адреса, wildcard через DNS и автоматизация TXT с помощью внешней программы. Пакеты `1.el` предназначены для РЕД ОС и CentOS. Исходная сборка клиента описана в [скрипте сборки](packaging/build-acme.sh).
 
 
 ## Настольные установщики

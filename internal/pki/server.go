@@ -12,6 +12,7 @@ import (
 	"net"
 	"slices"
 	"strings"
+	"time"
 )
 
 // ImportIssuingCA initializes a dedicated online store. Fresh must only be
@@ -41,6 +42,10 @@ func (s *Store) ImportIssuingCA(chainPath, keyPath, baselinePath, crlURL string,
 
 // IssuingChain checks the two-tier topology before an online signer starts.
 func IssuingChain(der []byte, parents [][]byte) (issuer, root *x509.Certificate, err error) {
+	return issuingChainAt(der, parents, nowUTC())
+}
+
+func issuingChainAt(der []byte, parents [][]byte, now time.Time) (issuer, root *x509.Certificate, err error) {
 	if len(parents) != 1 {
 		return nil, nil, errors.New("требуется цепочка выпускающий УЦ → автономный корень")
 	}
@@ -52,7 +57,6 @@ func IssuingChain(der []byte, parents [][]byte) (issuer, root *x509.Certificate,
 	if err != nil {
 		return nil, nil, err
 	}
-	now := nowUTC()
 	required := x509.KeyUsageCertSign | x509.KeyUsageCRLSign
 	if !issuer.IsCA || !issuer.MaxPathLenZero || issuer.KeyUsage&required != required ||
 		root.KeyUsage&required != required || root.MaxPathLenZero ||

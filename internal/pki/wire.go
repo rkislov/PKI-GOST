@@ -98,9 +98,16 @@ func newKey() (keyPair, error) {
 	if err != nil {
 		return keyPair{}, err
 	}
+	return gostKeyPair(curve, d)
+}
+
+func gostKeyPair(curve *gost3410curves.Curve, d *big.Int) (keyPair, error) {
+	if d.Sign() <= 0 || d.Cmp(curve.Q) >= 0 {
+		return keyPair{}, errors.New("закрытый ключ вне диапазона ГОСТ")
+	}
 	private := d.FillBytes(make([]byte, curve.PointSize()))
 	reverse(private)
-	raw := gost3410sign.PublicKeyRaw(curve, private)
+	raw := derivePublic(curve, private)
 	if len(raw) != 64 {
 		return keyPair{}, errors.New("не удалось создать открытый ключ ГОСТ")
 	}

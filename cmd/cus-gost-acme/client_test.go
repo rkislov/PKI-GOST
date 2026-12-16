@@ -61,15 +61,15 @@ func TestStateAndTrust(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = c.validate(chain, root, pool, now); err == nil {
+	if _, err = c.validate(chain, standardKey{root, pool}, now); err == nil {
 		t.Fatal("wrong key")
 	}
-	if _, err = c.validate(chain, key, x509.NewCertPool(), now); err == nil {
+	if _, err = c.validate(chain, standardKey{key, x509.NewCertPool()}, now); err == nil {
 		t.Fatal("wrong CA")
 	}
 	other := c
 	other.Names = []string{"another.example.test"}
-	if _, err = other.validate(chain, key, pool, now); err == nil {
+	if _, err = other.validate(chain, standardKey{key, pool}, now); err == nil {
 		t.Fatal("wrong SAN")
 	}
 	if err = c.execute(context.Background(), "renew", "", false); err != nil {
