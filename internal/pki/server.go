@@ -148,17 +148,17 @@ func validateIssuerCRL(data []byte, issuer *x509.Certificate, point string) (*x5
 }
 
 func GenerateIssuerCSR(name string, algorithm Algorithm) (Request, []byte, error) {
-	if algorithm == GOST {
+	if algorithm == GOST || algorithm == GOST512 {
 		// The parent defines all CA extensions. This request contains only the subject and key.
 		subject, err := subjectName(name)
 		if err != nil {
 			return Request{}, nil, err
 		}
-		key, err := newKey()
+		key, err := algorithm.gostProfile().newKey()
 		if err != nil {
 			return Request{}, nil, err
 		}
-		der, err := sign(requestInfo{Version: 0, Subject: subject, PublicKey: key.public}, key.private)
+		der, err := key.public.profile().sign(requestInfo{Version: 0, Subject: subject, PublicKey: key.public}, key.private)
 		if err != nil {
 			return Request{}, nil, err
 		}

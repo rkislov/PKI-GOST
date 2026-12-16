@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"crypto/x509"
-	"encoding/asn1"
 	"errors"
 	"fmt"
 	"os"
@@ -29,19 +28,7 @@ func validSPKI(der []byte) bool {
 	if decode(der, &info) != nil {
 		return false
 	}
-	if info.Algorithm.Algorithm.Equal(oidKey) {
-		_, _, err := publicMaterial(info)
-		return err == nil
-	}
-	// GOST 2012/512 is supported here for reference keys only.
-	var params []asn1.ObjectIdentifier
-	if !info.Algorithm.Algorithm.Equal(asn1.ObjectIdentifier{1, 2, 643, 7, 1, 1, 1, 2}) ||
-		decode(info.Algorithm.Parameters.FullBytes, &params) != nil ||
-		(len(params) != 1 && len(params) != 2) ||
-		(len(params) == 2 && !params[1].Equal(asn1.ObjectIdentifier{1, 2, 643, 7, 1, 1, 2, 3})) {
-		return false
-	}
-	_, _, err := checkedGOSTPoint(info, params[0], 64)
+	_, _, err := publicMaterial(info)
 	return err == nil
 }
 

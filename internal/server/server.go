@@ -116,7 +116,7 @@ func New(store *pki.Store, cfg Config, logger *slog.Logger) (*Server, error) {
 	for _, p := range cfg.Profiles {
 		if !identifier(p.ID) || p.Name == "" || profiles[p.ID].ID != "" || p.Days < 1 || p.Days > 397 ||
 			(p.Usage != pki.Client && p.Usage != pki.Server) ||
-			(p.Algorithm != pki.RSA && p.Algorithm != pki.ECDSA && p.Algorithm != pki.GOST && p.Algorithm != pki.Ed25519) ||
+			(p.Algorithm != pki.RSA && p.Algorithm != pki.ECDSA && p.Algorithm != pki.GOST && p.Algorithm != pki.GOST512 && p.Algorithm != pki.Ed25519) ||
 			!store.Accepts(p.Algorithm) {
 			return nil, errors.New("недопустимый или несовместимый профиль выпуска: " + p.ID)
 		}

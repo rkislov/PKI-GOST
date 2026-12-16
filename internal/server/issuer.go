@@ -41,7 +41,7 @@ func (s *Server) newIssuer(w http.ResponseWriter, r *http.Request, p principal) 
 	}
 	v.CN = strings.TrimSpace(r.PostFormValue("cn"))
 	alg := pki.Algorithm(r.PostFormValue("algorithm"))
-	if !slices.Contains([]pki.Algorithm{pki.RSA, pki.ECDSA, pki.GOST}, alg) || r.PostFormValue("confirm") != "yes" || v.CN == "" || len([]rune(v.CN)) > 64 {
+	if !slices.Contains([]pki.Algorithm{pki.RSA, pki.ECDSA, pki.GOST, pki.GOST512}, alg) || r.PostFormValue("confirm") != "yes" || v.CN == "" || len([]rune(v.CN)) > 64 {
 		http.Error(w, "проверьте CN, алгоритм и подтверждение", 400)
 		return
 	}

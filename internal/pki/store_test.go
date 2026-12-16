@@ -82,6 +82,12 @@ func TestLifecycle(t *testing.T) {
 }
 
 func TestOpenSSLInterop(t *testing.T) {
+	for _, alg := range []Algorithm{GOST, GOST512} {
+		t.Run(string(alg), func(t *testing.T) { testOpenSSLInterop(t, alg) })
+	}
+}
+
+func testOpenSSLInterop(t *testing.T, alg Algorithm) {
 	conf := os.Getenv("EDI_CA_TEST_OPENSSL_CONF")
 	if conf == "" {
 		t.Skip("set EDI_CA_TEST_OPENSSL_CONF to run the independent GOST interoperability test")
@@ -110,11 +116,11 @@ func TestOpenSSLInterop(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	if err := store.Initialize("EDI Lab Test CA", 90, "https://pki.example.test/ca.crl"); err != nil {
+	if err := store.InitializeWithAlgorithm("EDI Lab Test CA", 90, "https://pki.example.test/ca.crl", alg); err != nil {
 		t.Fatal(err)
 	}
 	write("ca.pem", CertificatePEM(store.Authority().CertificateDER))
-	req, key, err := GenerateRequest("nginx.stg.test", Client, "")
+	req, key, err := GenerateRequestWithAlgorithm("nginx.stg.test", Client, "", alg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,13 +141,20 @@ func TestOpenSSLInterop(t *testing.T) {
 	if keyPublic != openssl("", "x509", "-in", "client.cer", "-inform", "DER", "-noout", "-pubkey") {
 		t.Fatal("exported client key does not match the issued certificate")
 	}
-	openssl("", "genpkey", "-algorithm", "gost2012_256", "-pkeyopt", "paramset:TCA", "-out", "external.key")
-	openssl("", "req", "-new", "-md_gost12_256", "-key", "external.key", "-subj", "/CN=edi.stg.test",
+	bits, param := "256", "TCA"
+	if alg == GOST512 {
+		bits, param = "512", "A"
+	}
+	openssl("", "genpkey", "-algorithm", "gost2012_"+bits, "-pkeyopt", "paramset:"+param, "-out", "external.key")
+	openssl("", "req", "-new", "-md_gost12_"+bits, "-key", "external.key", "-subj", "/CN=edi.stg.test",
 		"-addext", "subjectAltName=DNS:edi.stg.test,IP:192.0.2.5,IP:2001:db8::5",
 		"-addext", "extendedKeyUsage=serverAuth", "-addext", "basicConstraints=critical,CA:TRUE", "-outform", "DER", "-out", "external.csr")
 	ext, err := RequestFile(filepath.Join(dir, "external.csr"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if ext.Algorithm != alg {
+		t.Fatalf("external CSR algorithm %s, expected %s", ext.Algorithm, alg)
 	}
 	server, err := store.Issue(ext, ext.Profile, ext.SAN.String(), 30, "")
 	if err != nil {

@@ -24,14 +24,16 @@ func ServicePresets() []Preset {
 	return []Preset{
 		{Name: "nginx · сервер TLS · RSA", Profile: Server, Algorithm: RSA, Days: days},
 		{Name: "nginx · сервер TLS · ECDSA", Profile: Server, Algorithm: ECDSA, Days: days},
-		{Name: "nginx · сервер TLS · ГОСТ", Profile: Server, Algorithm: GOST, Days: days},
+		{Name: "nginx · сервер TLS · ГОСТ 256", Profile: Server, Algorithm: GOST, Days: days},
 		{Name: "nginx · клиент mTLS · RSA", Profile: Client, Algorithm: RSA, Days: days},
 		{Name: "nginx · клиент mTLS · ECDSA", Profile: Client, Algorithm: ECDSA, Days: days},
-		{Name: "nginx · клиент mTLS · ГОСТ", Profile: Client, Algorithm: GOST, Days: days},
+		{Name: "nginx · клиент mTLS · ГОСТ 256", Profile: Client, Algorithm: GOST, Days: days},
 		{Name: "OpenVPN · сервер · RSA", Profile: Server, Algorithm: RSA, Days: days},
 		{Name: "OpenVPN · сервер · ECDSA", Profile: Server, Algorithm: ECDSA, Days: days},
 		{Name: "OpenVPN · клиент · RSA", Profile: Client, Algorithm: RSA, Days: days},
 		{Name: "OpenVPN · клиент · ECDSA", Profile: Client, Algorithm: ECDSA, Days: days},
+		{Name: "nginx · сервер TLS · ГОСТ 512", Profile: Server, Algorithm: GOST512, Days: days},
+		{Name: "nginx · клиент mTLS · ГОСТ 512", Profile: Client, Algorithm: GOST512, Days: days},
 	}
 }
 
@@ -53,7 +55,7 @@ func (w *Workspace) SavePreset(previous string, item Preset) error {
 	if item.Name == "" || len([]rune(item.Name)) > 72 || strings.ContainsFunc(item.Name, unicode.IsControl) {
 		return errors.New("укажите название пресета длиной до 72 символов")
 	}
-	if item.Algorithm != GOST && item.Algorithm != RSA && item.Algorithm != ECDSA {
+	if item.Algorithm != GOST && item.Algorithm != GOST512 && item.Algorithm != RSA && item.Algorithm != ECDSA {
 		return errors.New("выберите алгоритм ключа")
 	}
 	if item.Days < 1 || item.Days > 397 {

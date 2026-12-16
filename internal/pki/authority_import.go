@@ -110,16 +110,19 @@ func importPrivate(data []byte, algorithm Algorithm) ([]byte, error) {
 	}
 	if algorithm.IsGOST() {
 		var key keyEnvelope
-		var params []asn1.ObjectIdentifier
-		if decode(data, &key) != nil || key.Version != 0 || !key.Algorithm.Algorithm.Equal(oidKey) ||
-			decode(key.Algorithm.Parameters.FullBytes, &params) != nil || len(params) == 0 || !params[0].Equal(oidCurve) {
-			return nil, errors.New("ожидается ключ ГОСТ 2012/256 TCA в PKCS#8")
+		p := algorithm.gostProfile()
+		if decode(data, &key) != nil || key.Version != 0 {
+			return nil, errors.New("ожидается ключ ГОСТ в PKCS#8")
 		}
-		if len(key.Private) == 32 {
+		oid, err := p.parameters(key.Algorithm)
+		if err != nil || !oid.Equal(p.curve) {
+			return nil, fmt.Errorf("ожидается ключ %s, набор параметров A в PKCS#8", algorithm)
+		}
+		if len(key.Private) == p.size {
 			return key.Private, nil
 		}
 		var scalar []byte
-		if decode(key.Private, &scalar) == nil && len(scalar) == 32 {
+		if decode(key.Private, &scalar) == nil && len(scalar) == p.size {
 			return scalar, nil
 		}
 		return nil, errors.New("неподдерживаемая упаковка закрытого ключа ГОСТ")

@@ -9,7 +9,7 @@ import (
 )
 
 func TestOfflineHierarchy(t *testing.T) {
-	for _, a := range []Algorithm{GOST, RSA, ECDSA} {
+	for _, a := range []Algorithm{GOST, GOST512, RSA, ECDSA} {
 		t.Run(a.String(), func(t *testing.T) {
 			temp := t.TempDir()
 			open := func(name string) *Store {

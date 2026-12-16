@@ -31,7 +31,7 @@ import (
 	"golang.org/x/crypto/acme"
 )
 
-const version = "0.7.1"
+const version = "0.7.2-dev"
 
 //go:embed client.example.json
 var example []byte
@@ -101,8 +101,8 @@ func load(dir string) (config, error) {
 			return c, fmt.Errorf("имя или адрес %q недопустим для %s", n, c.Challenge)
 		}
 	}
-	if c.Algorithm != "ecdsa" && c.Algorithm != "rsa" && c.Algorithm != string(pki.GOST) {
-		return c, errors.New("допустимы ecdsa, rsa и gost-256")
+	if c.Algorithm != "ecdsa" && c.Algorithm != "rsa" && c.Algorithm != string(pki.GOST) && c.Algorithm != string(pki.GOST512) {
+		return c, errors.New("допустимы ecdsa, rsa, gost-256 и gost-512")
 	}
 	if c.Challenge == "http-01" && c.Webroot != "" {
 		if !filepath.IsAbs(c.Webroot) || c.Listen != "" {

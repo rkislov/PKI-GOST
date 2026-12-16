@@ -81,7 +81,7 @@ func parseStatusRequest(raw []byte) (certID, []pkix.Extension, bool) {
 
 func (s *Store) signStatus(data statusData) ([]byte, error) {
 	if s.data.Algorithm.IsGOST() {
-		return sign(data, s.data.Private)
+		return s.data.Algorithm.gostProfile().sign(data, s.data.Private)
 	}
 	_, signer, err := standardIssuer(s.data)
 	if err != nil {

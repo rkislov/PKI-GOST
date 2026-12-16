@@ -90,7 +90,7 @@ func run(args []string) error {
 func issuerCSR(args []string) error {
 	flags := flag.NewFlagSet("issuer-csr", flag.ContinueOnError)
 	name := flags.String("name", "", "common name of the issuing CA")
-	algorithm := flags.String("algorithm", "rsa", "rsa, ecdsa or gost-256")
+	algorithm := flags.String("algorithm", "rsa", "rsa, ecdsa, gost-256 or gost-512")
 	out := flags.String("out", "", "new private output directory")
 	if err := flags.Parse(args); err != nil {
 		return err

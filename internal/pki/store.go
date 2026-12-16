@@ -277,7 +277,8 @@ func randomSerial() (*big.Int, error) {
 
 func caMaterial(data record) (asn1.RawValue, publicKeyInfo, error) {
 	cert, err := parseSigningCertificate(data)
-	if err != nil || len(data.Private) != 32 {
+	profile := data.Algorithm.gostProfile()
+	if err != nil || profile == nil || len(data.Private) != profile.size {
 		return asn1.RawValue{}, publicKeyInfo{}, errors.New("сертификат или ключ УЦ повреждён")
 	}
 	var info publicKeyInfo
@@ -288,12 +289,11 @@ func caMaterial(data record) (asn1.RawValue, publicKeyInfo, error) {
 	if err != nil {
 		return asn1.RawValue{}, publicKeyInfo{}, err
 	}
-	key := derivePublic(curve, data.Private)
-	var parameters []asn1.ObjectIdentifier
-	if decode(info.Algorithm.Parameters.FullBytes, &parameters) != nil || !parameters[0].Equal(oidCurve) {
-		return asn1.RawValue{}, publicKeyInfo{}, errors.New("для подписи УЦ ГОСТ нужен набор параметров TCA")
+	curveOID, err := profile.parameters(info.Algorithm)
+	if err != nil || !curveOID.Equal(profile.curve) {
+		return asn1.RawValue{}, publicKeyInfo{}, errors.New("ключ УЦ не соответствует алгоритму ГОСТ и набору параметров A")
 	}
-	if !bytes.Equal(raw, key) {
+	if !bytes.Equal(raw, derivePublic(curve, data.Private)) {
 		return asn1.RawValue{}, publicKeyInfo{}, errors.New("ключ не соответствует сертификату УЦ")
 	}
 	return asn1.RawValue{FullBytes: cert.RawSubject}, info, nil
@@ -392,7 +392,7 @@ func GenerateRequestWithEKU(cn, sanText string, algorithm Algorithm, usages []st
 	if err != nil {
 		return Request{}, nil, err
 	}
-	key, err := newKey()
+	key, err := algorithm.gostProfile().newKey()
 	if err != nil {
 		return Request{}, nil, err
 	}
@@ -425,7 +425,7 @@ func (key keyPair) request(subject asn1.RawValue, san Names, identifiers []asn1.
 	if err != nil {
 		return nil, err
 	}
-	return sign(requestInfo{0, subject, key.public, []asn1.RawValue{{FullBytes: attr}}}, key.private)
+	return key.public.profile().sign(requestInfo{0, subject, key.public, []asn1.RawValue{{FullBytes: attr}}}, key.private)
 }
 
 func ReadRequest(input []byte) (Request, error) {

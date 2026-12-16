@@ -136,7 +136,7 @@ func (cfg Config) validate() error {
 			u, err := deployment.HTTPS(e.Server)
 			if err != nil || u.Path != "" || !fingerprint(e.Token) || !safeName(e.Profile) || e.CommonName == "" ||
 				e.RenewBeforeDays < 1 || e.RenewBeforeDays > 60 || (e.Usage != pki.Client && e.Usage != pki.Server) ||
-				(e.Algorithm != pki.GOST && e.Algorithm != pki.ECDSA && e.Algorithm != pki.RSA) {
+				(e.Algorithm != pki.GOST && e.Algorithm != pki.GOST512 && e.Algorithm != pki.ECDSA && e.Algorithm != pki.RSA) {
 				return errors.New("некорректная настройка регистрации сертификата для " + s.Name)
 			}
 		}

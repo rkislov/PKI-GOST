@@ -22,17 +22,72 @@ import (
 )
 
 var (
-	oidKey       = asn1.ObjectIdentifier{1, 2, 643, 7, 1, 1, 1, 1}
-	oidSign      = asn1.ObjectIdentifier{1, 2, 643, 7, 1, 1, 3, 2}
-	oidHash      = asn1.ObjectIdentifier{1, 2, 643, 7, 1, 1, 2, 2}
-	oidCurve     = asn1.ObjectIdentifier{1, 2, 643, 7, 1, 2, 1, 1, 1}
 	oidExtension = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 9, 14}
 	oidSAN       = asn1.ObjectIdentifier{2, 5, 29, 17}
 	oidEKU       = asn1.ObjectIdentifier{2, 5, 29, 37}
 	oidClient    = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 3, 2}
 	oidServer    = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 3, 1}
-	signatureAlg = pkix.AlgorithmIdentifier{Algorithm: oidSign}
 )
+
+// RFC 9215. Bind the key OID, curve, hash and signature as a single profile.
+// Certificates and CRLs take their signature profile from the issuer, not the subject.
+type gostProfile struct {
+	algorithm                   Algorithm
+	size                        int
+	key, curve, hash, signature asn1.ObjectIdentifier
+}
+
+var (
+	gost256 = gostProfile{
+		algorithm: GOST, size: 32,
+		key:       asn1.ObjectIdentifier{1, 2, 643, 7, 1, 1, 1, 1},
+		curve:     asn1.ObjectIdentifier{1, 2, 643, 7, 1, 2, 1, 1, 1},
+		hash:      asn1.ObjectIdentifier{1, 2, 643, 7, 1, 1, 2, 2},
+		signature: asn1.ObjectIdentifier{1, 2, 643, 7, 1, 1, 3, 2},
+	}
+	gost512 = gostProfile{
+		algorithm: GOST512, size: 64,
+		key:       asn1.ObjectIdentifier{1, 2, 643, 7, 1, 1, 1, 2},
+		curve:     asn1.ObjectIdentifier{1, 2, 643, 7, 1, 2, 1, 2, 1},
+		hash:      asn1.ObjectIdentifier{1, 2, 643, 7, 1, 1, 2, 3},
+		signature: asn1.ObjectIdentifier{1, 2, 643, 7, 1, 1, 3, 3},
+	}
+)
+
+func (a Algorithm) gostProfile() *gostProfile {
+	switch a {
+	case GOST, "":
+		return &gost256 // legacy stores did not record the algorithm
+	case GOST512:
+		return &gost512
+	default:
+		return nil
+	}
+}
+
+func (info publicKeyInfo) profile() *gostProfile {
+	switch {
+	case info.Algorithm.Algorithm.Equal(gost256.key):
+		return &gost256
+	case info.Algorithm.Algorithm.Equal(gost512.key):
+		return &gost512
+	default:
+		return nil
+	}
+}
+
+func (p *gostProfile) sigAlg() pkix.AlgorithmIdentifier {
+	return pkix.AlgorithmIdentifier{Algorithm: p.signature}
+}
+
+func (p *gostProfile) parameters(alg pkix.AlgorithmIdentifier) (asn1.ObjectIdentifier, error) {
+	var params []asn1.ObjectIdentifier
+	if p == nil || !alg.Algorithm.Equal(p.key) || decode(alg.Parameters.FullBytes, &params) != nil ||
+		(len(params) != 1 && len(params) != 2) || (len(params) == 2 && !params[1].Equal(p.hash)) {
+		return nil, errors.New("недопустимые параметры ключа или хеша ГОСТ Р 34.10-2012")
+	}
+	return params[0], nil
+}
 
 type publicKeyInfo struct {
 	Algorithm pkix.AlgorithmIdentifier
@@ -89,8 +144,11 @@ func decode(der []byte, target any) error {
 	return nil
 }
 
-func newKey() (keyPair, error) {
-	curve, err := gost3410curves.CurveByOID(oidCurve.String())
+func (p *gostProfile) newKey() (keyPair, error) {
+	if p == nil {
+		return keyPair{}, errors.New("ожидается алгоритм ГОСТ")
+	}
+	curve, err := gost3410curves.CurveByOID(p.curve.String())
 	if err != nil {
 		return keyPair{}, err
 	}
@@ -98,26 +156,31 @@ func newKey() (keyPair, error) {
 	if err != nil {
 		return keyPair{}, err
 	}
-	return gostKeyPair(curve, d)
+	return p.keyPair(curve, d)
 }
 
-func gostKeyPair(curve *gost3410curves.Curve, d *big.Int) (keyPair, error) {
+func (p *gostProfile) keyPair(curve *gost3410curves.Curve, d *big.Int) (keyPair, error) {
 	if d.Sign() <= 0 || d.Cmp(curve.Q) >= 0 {
 		return keyPair{}, errors.New("закрытый ключ вне диапазона ГОСТ")
 	}
 	private := d.FillBytes(make([]byte, curve.PointSize()))
 	reverse(private)
 	raw := derivePublic(curve, private)
-	if len(raw) != 64 {
+	if len(raw) != 2*p.size {
 		return keyPair{}, errors.New("не удалось создать открытый ключ ГОСТ")
 	}
 	keyDER, err := asn1.Marshal(raw)
 	if err != nil {
 		return keyPair{}, err
 	}
-	parameters, err := asn1.Marshal([]asn1.ObjectIdentifier{oidCurve})
+	params := []asn1.ObjectIdentifier{p.curve}
+	if p.algorithm == GOST512 {
+		// Match OpenSSL’s encoding for GOST 512-A.
+		params = append(params, p.hash)
+	}
+	parameters, err := asn1.Marshal(params)
 	return keyPair{private, publicKeyInfo{
-		pkix.AlgorithmIdentifier{Algorithm: oidKey, Parameters: asn1.RawValue{FullBytes: parameters}},
+		pkix.AlgorithmIdentifier{Algorithm: p.key, Parameters: asn1.RawValue{FullBytes: parameters}},
 		bitString(keyDER),
 	}}, err
 }
@@ -140,14 +203,12 @@ func (key keyPair) pkcs8() ([]byte, error) {
 }
 
 func publicMaterial(info publicKeyInfo) (*gost3410curves.Curve, []byte, error) {
-	var parameters []asn1.ObjectIdentifier
-	if !info.Algorithm.Algorithm.Equal(oidKey) ||
-		decode(info.Algorithm.Parameters.FullBytes, &parameters) != nil ||
-		(len(parameters) != 1 && len(parameters) != 2) ||
-		(len(parameters) == 2 && !parameters[1].Equal(oidHash)) {
-		return nil, nil, errors.New("ожидается открытый ключ ГОСТ Р 34.10-2012/256")
+	p := info.profile()
+	curveOID, err := p.parameters(info.Algorithm)
+	if err != nil {
+		return nil, nil, err
 	}
-	return checkedGOSTPoint(info, parameters[0], 32)
+	return checkedGOSTPoint(info, curveOID, p.size)
 }
 
 func checkedGOSTPoint(info publicKeyInfo, oid asn1.ObjectIdentifier, size int) (*gost3410curves.Curve, []byte, error) {
@@ -178,34 +239,55 @@ func reverse(data []byte) {
 	}
 }
 
-func gostDigest(tbs []byte) [32]byte {
-	digest := streebog.Sum256(tbs)
+func (p *gostProfile) digest(tbs []byte) []byte {
+	var out []byte
+	if p.algorithm == GOST512 {
+		h := streebog.Sum512(tbs)
+		out = h[:]
+	} else {
+		h := streebog.Sum256(tbs)
+		out = h[:]
+	}
 	// Streebog returns bytes in wire order. SignDigest reads the scalar big-endian.
-	reverse(digest[:])
-	return digest
+	reverse(out)
+	return out
 }
 
-func sign(tbs any, private []byte) ([]byte, error) {
+func (p *gostProfile) sign(tbs any, private []byte) ([]byte, error) {
+	if p == nil || len(private) != p.size {
+		return nil, errors.New("размер ключа не соответствует алгоритму подписи ГОСТ")
+	}
 	der, err := asn1.Marshal(tbs)
 	if err != nil {
 		return nil, err
 	}
-	curve, err := gost3410curves.CurveByOID(oidCurve.String())
+	curve, err := gost3410curves.CurveByOID(p.curve.String())
 	if err != nil {
 		return nil, err
 	}
-	digest := gostDigest(der)
+	digest := p.digest(der)
 	for range 8 {
 		k, err := scalar(curve)
 		if err != nil {
 			return nil, err
 		}
-		signature := gost3410sign.SignDigest(curve, private, digest[:], k.FillBytes(make([]byte, 32)))
-		if signature != nil {
-			return asn1.Marshal(signedObject{asn1.RawValue{FullBytes: der}, signatureAlg, bitString(signature)})
+		signature := gost3410sign.SignDigest(curve, private, digest, k.FillBytes(make([]byte, p.size)))
+		if len(signature) == 2*p.size {
+			return asn1.Marshal(signedObject{asn1.RawValue{FullBytes: der}, p.sigAlg(), bitString(signature)})
 		}
 	}
 	return nil, errors.New("не удалось создать подпись ГОСТ")
+}
+
+func (info publicKeyInfo) verify(signed signedObject) bool {
+	p := info.profile()
+	params := signed.Algorithm.Parameters.FullBytes
+	if p == nil || !signed.Algorithm.Algorithm.Equal(p.signature) ||
+		signed.Signature.BitLength != 16*p.size || (len(params) != 0 && !bytes.Equal(params, []byte{5, 0})) {
+		return false
+	}
+	curve, raw, err := publicMaterial(info)
+	return err == nil && gost3410sign.VerifyDigest(curve, raw, p.digest(signed.TBS.FullBytes), signed.Signature.Bytes)
 }
 
 func bitString(data []byte) asn1.BitString {
@@ -282,7 +364,11 @@ func issueCertificate(subject, issuer asn1.RawValue, subjectKey, issuerKey publi
 	if extensions.err != nil {
 		return nil, extensions.err
 	}
-	return sign(certificateInfo{2, serial, signatureAlg, issuer, struct{ NotBefore, NotAfter time.Time }{from, until},
+	p := issuerKey.profile()
+	if p == nil {
+		return nil, errors.New("неверный ключ издателя ГОСТ")
+	}
+	return p.sign(certificateInfo{2, serial, p.sigAlg(), issuer, struct{ NotBefore, NotAfter time.Time }{from, until},
 		subject, subjectKey, extensions.items}, private)
 }
 
@@ -314,7 +400,11 @@ func makeCRL(issuer asn1.RawValue, key publicKeyInfo, private []byte, entries []
 	if extensions.err != nil {
 		return nil, extensions.err
 	}
-	return sign(crlInfo{1, signatureAlg, issuer, now, next, entries, extensions.items}, private)
+	p := key.profile()
+	if p == nil {
+		return nil, errors.New("неверный ключ издателя CRL")
+	}
+	return p.sign(crlInfo{1, p.sigAlg(), issuer, now, next, entries, extensions.items}, private)
 }
 
 func verifyRequest(der []byte) (*x509.CertificateRequest, publicKeyInfo, error) {
@@ -325,11 +415,6 @@ func verifyRequest(der []byte) (*x509.CertificateRequest, publicKeyInfo, error) 
 	if err := decode(der, &envelope); err != nil {
 		return bad(err)
 	}
-	params := envelope.Algorithm.Parameters.FullBytes
-	if !envelope.Algorithm.Algorithm.Equal(oidSign) ||
-		(len(params) != 0 && !bytes.Equal(params, []byte{5, 0})) || envelope.Signature.BitLength != 512 {
-		return bad(errors.New("ожидается подпись ГОСТ Р 34.10-2012/256"))
-	}
 	var inner requestInfo
 	if err := decode(envelope.TBS.FullBytes, &inner); err != nil {
 		return bad(err)
@@ -337,12 +422,7 @@ func verifyRequest(der []byte) (*x509.CertificateRequest, publicKeyInfo, error) 
 	if inner.Version != 0 {
 		return bad(errors.New("неподдерживаемая версия PKCS#10"))
 	}
-	curve, raw, err := publicMaterial(inner.PublicKey)
-	if err != nil {
-		return bad(err)
-	}
-	digest := gostDigest(envelope.TBS.FullBytes)
-	if !gost3410sign.VerifyDigest(curve, raw, digest[:], envelope.Signature.Bytes) {
+	if !inner.PublicKey.verify(envelope) {
 		return bad(errors.New("подпись запроса не прошла проверку"))
 	}
 	request, err := x509.ParseCertificateRequest(der)

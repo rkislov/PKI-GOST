@@ -84,7 +84,7 @@ func (s *Store) IssueIntermediate(req Request, days int) (Certificate, error) {
 		return Certificate{}, err
 	}
 	var der []byte
-	if algorithm == GOST {
+	if algorithm.IsGOST() {
 		issuer, key, err := caMaterial(s.data)
 		if err != nil {
 			return Certificate{}, err

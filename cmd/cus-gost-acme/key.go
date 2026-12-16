@@ -23,7 +23,8 @@ type certificateKey interface {
 
 func (c config) certificateKey(create bool) (certificateKey, error) {
 	path := c.path("privkey.pem")
-	if c.Algorithm != string(pki.GOST) {
+	algorithm := pki.Algorithm(c.Algorithm)
+	if algorithm != pki.GOST && algorithm != pki.GOST512 {
 		pool, err := roots(c.path(c.Root))
 		if err != nil {
 			return nil, err
@@ -44,13 +45,13 @@ func (c config) certificateKey(create bool) (certificateKey, error) {
 		if _, e := os.Lstat(path); !os.IsNotExist(e) {
 			return nil, errors.New("путь ключа занят")
 		}
-		raw, err = pki.NewACMEGOSTKey()
+		raw, err = pki.NewACMEGOSTKey(algorithm)
 	}
 	if err != nil {
 		return nil, err
 	}
 	defer clear(raw)
-	key, err := pki.LoadACMEGOSTKey(raw, root)
+	key, err := pki.LoadACMEGOSTKey(raw, root, algorithm)
 	if err != nil {
 		return nil, err
 	}

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Usage: build-acme.sh linux|windows|macos amd64|arm64 OUTPUT [portable|deb|alt|rpm]
 set -eu
-version=0.7.1
+version=0.7.2-dev
 target=$1
 cpu=$2
 case "$cpu" in
@@ -20,7 +20,7 @@ base=cus-gost-acme-$version
 docs() {
  mkdir -p "$1"
  cp LICENSE NOTICE licenses/go-runtime.txt licenses/go-crypto.txt licenses/golang-x-sys.txt licenses/go-gostcrypto.txt \
-  docs/acme-client.md cmd/cus-gost-acme/client.example.json cmd/cus-gost-acme/client.gost.example.json "$1/"
+  docs/acme-client.md cmd/cus-gost-acme/client.example.json cmd/cus-gost-acme/client.gost.example.json cmd/cus-gost-acme/client.gost512.example.json "$1/"
 }
 build() {
  if [ -n "${ACME_PREBUILT:-}" ]; then

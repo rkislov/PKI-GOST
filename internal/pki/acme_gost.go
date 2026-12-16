@@ -19,9 +19,12 @@ type ACMEGOSTKey struct {
 	root *x509.Certificate
 }
 
-// NewACMEGOSTKey generates the same PKCS#8 TCA key used by the desktop and CA.
-func NewACMEGOSTKey() ([]byte, error) {
-	k, err := newKey()
+// NewACMEGOSTKey generates the same PKCS#8 TC26 paramSetA key used by the desktop and CA.
+func NewACMEGOSTKey(algorithm Algorithm) ([]byte, error) {
+	if algorithm == "" {
+		return nil, errors.New("укажите алгоритм ключа ГОСТ для ACME")
+	}
+	k, err := algorithm.gostProfile().newKey()
 	if err != nil {
 		return nil, err
 	}
@@ -32,32 +35,36 @@ func NewACMEGOSTKey() ([]byte, error) {
 	return pemBytes("PRIVATE KEY", der), nil
 }
 
-func LoadACMEGOSTKey(private, rootPEM []byte) (*ACMEGOSTKey, error) {
+func LoadACMEGOSTKey(private, rootPEM []byte, algorithm Algorithm) (*ACMEGOSTKey, error) {
+	p := algorithm.gostProfile()
+	if algorithm == "" || p == nil {
+		return nil, errors.New("для ACME требуется ключ ГОСТ")
+	}
 	root, err := ParsePublishedCertificate(rootPEM)
-	if err != nil || certificateAlgorithm(root) != GOST || !matchesIssuer(root, root) || root.MaxPathLenZero || nowUTC().Before(root.NotBefore) || !nowUTC().Before(root.NotAfter) {
-		return nil, errors.New("issuer_root должен указывать на действующий корневой сертификат ГОСТ 2012/256")
+	if err != nil || !certificateAlgorithm(root).IsGOST() || !matchesIssuer(root, root) || root.MaxPathLenZero || nowUTC().Before(root.NotBefore) || !nowUTC().Before(root.NotAfter) {
+		return nil, errors.New("issuer_root должен указывать на действующий корневой сертификат ГОСТ 2012/256 или 2012/512")
 	}
 	block, rest, _ := decodeImportPEM(private)
 	if block == nil || block.Type != "PRIVATE KEY" || len(block.Headers) != 0 || len(bytes.TrimSpace(rest)) != 0 {
 		return nil, errors.New("ожидается один ключ ГОСТ в PKCS#8 PEM")
 	}
-	raw, err := importPrivate(block.Bytes, GOST)
+	raw, err := importPrivate(block.Bytes, algorithm)
 	if err != nil {
 		return nil, err
 	}
-	curve, err := gost3410curves.CurveByOID(oidCurve.String())
+	curve, err := gost3410curves.CurveByOID(p.curve.String())
 	if err != nil {
 		return nil, err
 	}
 	reverse(raw)
-	pair, err := gostKeyPair(curve, new(big.Int).SetBytes(raw))
+	pair, err := p.keyPair(curve, new(big.Int).SetBytes(raw))
 	if err != nil {
 		return nil, err
 	}
 	// Only accept the exact encoding produced by NewACMEGOSTKey.
 	canonical, err := pair.pkcs8()
 	if err != nil || !bytes.Equal(canonical, block.Bytes) {
-		return nil, errors.New("неверные параметры PKCS#8 ГОСТ 2012/256 TCA")
+		return nil, errors.New("неверные параметры PKCS#8 ГОСТ, набор A")
 	}
 	return &ACMEGOSTKey{pair, root}, nil
 }
@@ -93,7 +100,7 @@ func (k *ACMEGOSTKey) CSR(names []string) ([]byte, error) {
 // Verify accepts only PKI-GOST's two-tier hierarchy. The server supplies
 // the leaf and issuing CA. The offline root comes only from issuer_root.
 func (k *ACMEGOSTKey) Verify(leaf *x509.Certificate, parents []*x509.Certificate, names []string, now time.Time) error {
-	if leaf == nil || len(parents) != 1 || parents[0] == nil || certificateAlgorithm(parents[0]) != GOST {
+	if leaf == nil || len(parents) != 1 || parents[0] == nil || !certificateAlgorithm(parents[0]).IsGOST() {
 		return errors.New("ожидается один промежуточный УЦ ГОСТ после сертификата сервера")
 	}
 	issuer, root, err := issuingChainAt(parents[0].Raw, [][]byte{k.root.Raw}, now)

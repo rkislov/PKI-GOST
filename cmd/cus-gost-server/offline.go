@@ -15,7 +15,7 @@ func offline(command string, args []string) error {
 	switch command {
 	case "root-init":
 		name := flags.String("name", "", "root CA common name")
-		algorithm := flags.String("algorithm", "rsa", "rsa, ecdsa or gost-256")
+		algorithm := flags.String("algorithm", "rsa", "rsa, ecdsa, gost-256 or gost-512")
 		days := flags.Int("days", 3650, "root certificate lifetime in days")
 		crlDays := flags.Int("crl-days", 90, "root CRL lifetime in days")
 		crlURL := flags.String("crl-url", "", "public root CRL URL")

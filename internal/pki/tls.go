@@ -22,6 +22,7 @@ type Algorithm string
 
 const (
 	GOST    Algorithm = "gost-256"
+	GOST512 Algorithm = "gost-512"
 	RSA     Algorithm = "rsa"
 	ECDSA   Algorithm = "ecdsa"
 	Ed25519 Algorithm = "ed25519"
@@ -35,6 +36,8 @@ func (a Algorithm) String() string {
 		return "ECDSA"
 	case Ed25519:
 		return "Ed25519"
+	case GOST512:
+		return "ГОСТ 2012/512"
 	case GOST, "":
 		return "ГОСТ 2012/256"
 	default:
@@ -42,7 +45,7 @@ func (a Algorithm) String() string {
 	}
 }
 
-func (a Algorithm) IsGOST() bool { return a == GOST || a == "" }
+func (a Algorithm) IsGOST() bool { return a.gostProfile() != nil }
 
 func standardKey(a Algorithm) (crypto.Signer, error) {
 	switch a {
@@ -76,8 +79,8 @@ func certificateAlgorithm(cert *x509.Certificate) Algorithm {
 		return a
 	}
 	var info publicKeyInfo
-	if decode(cert.RawSubjectPublicKeyInfo, &info) == nil && info.Algorithm.Algorithm.Equal(oidKey) {
-		return GOST
+	if decode(cert.RawSubjectPublicKeyInfo, &info) == nil && info.profile() != nil {
+		return info.profile().algorithm
 	}
 	return Algorithm(cert.PublicKeyAlgorithm.String())
 }
@@ -92,7 +95,10 @@ func validateCSR(der []byte, allowEmptyCN bool) (*x509.CertificateRequest, publi
 	}
 	if parsed.PublicKeyAlgorithm == x509.UnknownPublicKeyAlgorithm {
 		parsed, key, err := verifyRequest(der)
-		return parsed, key, GOST, err
+		if err != nil {
+			return nil, publicKeyInfo{}, "", err
+		}
+		return parsed, key, key.profile().algorithm, nil
 	}
 	algorithm := keyAlgorithm(parsed.PublicKey)
 	if algorithm == "" {
@@ -153,7 +159,7 @@ func issueRootWithPathLen(cn string, algorithm Algorithm, serial *big.Int, from,
 		return nil, nil, err
 	}
 	if algorithm.IsGOST() {
-		key, err := newKey()
+		key, err := algorithm.gostProfile().newKey()
 		if err != nil {
 			return nil, nil, err
 		}

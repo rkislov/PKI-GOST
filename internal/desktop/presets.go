@@ -7,7 +7,7 @@ import (
 	"github.com/rkislov/PKI-GOST/internal/pki"
 )
 
-var selectableAlgorithms = []pki.Algorithm{pki.GOST, pki.RSA, pki.ECDSA}
+var selectableAlgorithms = []pki.Algorithm{pki.GOST, pki.RSA, pki.ECDSA, pki.GOST512}
 
 type presetEntry struct {
 	pki.Preset
@@ -21,7 +21,7 @@ func (w *window) algorithm(box widget, selected pki.Algorithm) widget {
 			index = int32(i)
 		}
 	}
-	choice := w.choice([]string{"ГОСТ Р 34.10-2012 · 256 бит", "RSA · 2048 бит", "ECDSA · P-256"}, index)
+	choice := w.choice([]string{"ГОСТ Р 34.10-2012 · 256 бит", "RSA · 2048 бит", "ECDSA · P-256", "ГОСТ Р 34.10-2012 · 512 бит"}, index)
 	w.field(box, "Алгоритм ключа", choice)
 	return choice
 }
@@ -38,7 +38,7 @@ func (w *window) defaultPreset(profile pki.Profile) pki.Preset {
 	a := w.store.Authority().Algorithm
 	if !w.store.Initialized() || a == pki.Ed25519 {
 		a = pki.ECDSA
-	} else if a.IsGOST() {
+	} else if a == "" {
 		a = pki.GOST
 	}
 	return pki.Preset{Algorithm: a, Profile: profile, Days: 30}
@@ -160,7 +160,7 @@ func (w *window) issuePresets(box widget, eku *ekuFields, days widget, request p
 	titles := []string{"Настроить вручную"}
 	for _, preset := range append(pki.ServicePresets(), w.space.Presets()...) {
 		if preset.Algorithm == request.Algorithm ||
-			(request.Algorithm.IsGOST() && preset.Algorithm.IsGOST()) {
+			(request.Algorithm == "" && preset.Algorithm == pki.GOST) {
 			presets = append(presets, preset)
 			titles = append(titles, preset.Name)
 		}

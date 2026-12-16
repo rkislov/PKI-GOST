@@ -16,7 +16,9 @@
 
 ## Отдельный клиент ACME
 
-[Инструкция для Linux, Windows и macOS](docs/acme-client.md) описывает установку `cus-gost-acme`, первичную привязку EAB, выпуск, продление и отзыв. Для ГОСТ выберите клиент версии 0.7.1 с `"algorithm": "gost-256"` и [примером конфигурации](cmd/cus-gost-acme/client.gost.example.json). Используйте [конфигурацию ГОСТ-издателя](packaging/headless/server-gost-acme.example.json). Клиент совместим также с ГОСТ-издателем предыдущей версии. Поддерживаются x86-64 и ARM64, проверки HTTP-01, TLS-ALPN-01, DNS-01 и DNS-ACCOUNT-01 для ГОСТ 2012/256, RSA и ECDSA. Доступны IP-адреса, wildcard через DNS и автоматизация TXT с помощью внешней программы. Пакеты `1.el` предназначены для РЕД ОС и CentOS. Исходная сборка клиента описана в [скрипте сборки](packaging/build-acme.sh).
+**ГОСТ 512 в текущей ветке.** Для выпуска, продления и отзыва через ACME обновите сервер и клиент. Версия 0.7.1 поддерживает ГОСТ 256. Для ГОСТ 512 используйте [серверный профиль](packaging/headless/server-gost512-acme.example.json) и [настройки клиента](cmd/cus-gost-acme/client.gost512.example.json) с `gost-512`. [Инструкция](docs/acme-client.md#выпуск-гост-512-через-acme) описывает выбор УЦ, отдельный каталог ключей и проверку результата.
+
+[Инструкция для Linux, Windows и macOS](docs/acme-client.md) описывает установку `cus-gost-acme`, первичную привязку EAB, выпуск, продление и отзыв. Для ГОСТ 256 выберите клиент версии 0.7.1 с `"algorithm": "gost-256"` и [примером конфигурации](cmd/cus-gost-acme/client.gost.example.json). Используйте [конфигурацию ГОСТ-издателя](packaging/headless/server-gost-acme.example.json). Клиент совместим также с ГОСТ-издателем предыдущей версии. Поддерживаются x86-64 и ARM64, проверки HTTP-01, TLS-ALPN-01, DNS-01 и DNS-ACCOUNT-01 для ГОСТ 2012/256, RSA и ECDSA. Доступны IP-адреса, wildcard через DNS и автоматизация TXT с помощью внешней программы. Пакеты `1.el` предназначены для РЕД ОС и CentOS. Исходная сборка клиента описана в [скрипте сборки](packaging/build-acme.sh).
 
 
 ## Настольные установщики
@@ -113,7 +115,7 @@ sudo rpm -Uvh ./cus-gost-0.7.1-alt1.x86_64.rpm
 
 | Сервис | Сервер | Клиент |
 | --- | --- | --- |
-| nginx TLS и mTLS | RSA-2048, ECDSA P-256, ГОСТ 2012/256 | RSA-2048, ECDSA P-256, ГОСТ 2012/256 |
+| nginx TLS и mTLS | RSA-2048, ECDSA P-256, ГОСТ 2012/256 и 512 | RSA-2048, ECDSA P-256, ГОСТ 2012/256 и 512 |
 | OpenVPN | RSA-2048, ECDSA P-256 | RSA-2048, ECDSA P-256 |
 
 Серверные профили задают `serverAuth`. Перед выпуском впишите DNS-имя или IP-адрес в SAN. Клиентские профили задают `clientAuth`. Приложение включает соответствующий Key Usage для выбранного алгоритма. Для ГОСТ TLS нужен совместимый режим TLS на обеих сторонах. [nginx](https://nginx.org/en/docs/http/ngx_http_ssl_module.html), [OpenVPN 2.6](https://openvpn.net/community-docs/community-articles/openvpn-2-6-manual/).

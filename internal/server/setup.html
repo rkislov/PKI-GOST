@@ -69,7 +69,7 @@
 {{if .Error}}<p class="warning" role="alert">{{.Error}}</p>{{end}}
 <form method="post" action="/ca/new">
 <label>Общее имя выпускающего УЦ (CN)<input name="cn" required maxlength="64" placeholder="ISSUE-A" value="{{.CN}}"></label>
-<label>Алгоритм ключа<select name="algorithm"><option value="ecdsa">ECDSA · P-256</option><option value="rsa">RSA · 2048 бит</option><option value="gost-256">ГОСТ Р 34.10-2012 · 256 бит</option></select></label>
+<label>Алгоритм ключа<select name="algorithm"><option value="ecdsa">ECDSA · P-256</option><option value="rsa">RSA · 2048 бит</option><option value="gost-256">ГОСТ Р 34.10-2012 · 256 бит</option><option value="gost-512">ГОСТ Р 34.10-2012 · 512 бит</option></select></label>
 <label class="tick"><input type="checkbox" name="confirm" value="yes" required>Создать новый ключ в отдельном каталоге на этом сервере</label>
 <button>Создать ключ и CSR</button>
 </form>

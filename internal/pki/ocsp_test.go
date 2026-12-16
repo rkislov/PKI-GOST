@@ -15,7 +15,7 @@ import (
 )
 
 func TestOCSP(t *testing.T) {
-	for _, alg := range []Algorithm{RSA, ECDSA, GOST} {
+	for _, alg := range []Algorithm{RSA, ECDSA, GOST, GOST512} {
 		t.Run(alg.String(), func(t *testing.T) {
 			s, err := Open(filepath.Join(t.TempDir(), "store"))
 			if err != nil {
@@ -56,7 +56,7 @@ func TestOCSP(t *testing.T) {
 				if e != nil {
 					t.Fatal(e)
 				}
-				if alg == GOST {
+				if alg.IsGOST() {
 					var envelope struct {
 						Status asn1.Enumerated
 						Body   struct {
@@ -69,7 +69,7 @@ func TestOCSP(t *testing.T) {
 					}
 				}
 				resp, e := ocsp.ParseResponse(der, func() *x509.Certificate {
-					if alg == GOST {
+					if alg.IsGOST() {
 						return nil
 					}
 					return ca

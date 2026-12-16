@@ -15,6 +15,14 @@ import (
 )
 
 func TestGOSTLifecycle(t *testing.T) {
+	for _, alg := range []pki.Algorithm{pki.GOST, pki.GOST512} {
+		t.Run(string(alg), func(t *testing.T) { testGOSTLifecycle(t, alg, alg) })
+	}
+	t.Run("512-under-256", func(t *testing.T) { testGOSTLifecycle(t, pki.GOST512, pki.GOST) })
+	t.Run("256-under-512", func(t *testing.T) { testGOSTLifecycle(t, pki.GOST, pki.GOST512) })
+}
+
+func testGOSTLifecycle(t *testing.T, alg, issuerAlg pki.Algorithm) {
 	dir := t.TempDir()
 	must := func(err error) {
 		t.Helper()
@@ -36,8 +44,8 @@ func TestGOSTLifecycle(t *testing.T) {
 		return s
 	}
 	root := open("offline")
-	must(root.InitOfflineRoot("Root", pki.GOST, 730, 60, "https://root.example.test/root.crl"))
-	req, priv, err := pki.GenerateIssuerCSR("Issuer", pki.GOST)
+	must(root.InitOfflineRoot("Root", issuerAlg, 730, 60, "https://root.example.test/root.crl"))
+	req, priv, err := pki.GenerateIssuerCSR("Issuer", issuerAlg)
 	must(err)
 	inter, err := root.IssueIntermediate(req, 365)
 	must(err)
@@ -47,7 +55,7 @@ func TestGOSTLifecycle(t *testing.T) {
 	must(issuer.ImportIssuingCA(write("ca.pem", bytes.Join([][]byte{parent, rootPEM}, nil)), write("ca.key", priv), "", "https://ca.example.test/crl", true))
 	state := filepath.Join(dir, "client")
 	must(run([]string{"init", "--state", state}))
-	c := config{dir: state, Directory: "https://ca.example.test/acme/directory", ID: "test", Algorithm: "gost-256", Names: []string{"web.example.test", "192.0.2.1", "2001:db8::1"}, Root: "root.pem", Challenge: "http-01"}
+	c := config{dir: state, Directory: "https://ca.example.test/acme/directory", ID: "test", Algorithm: string(alg), Names: []string{"web.example.test", "192.0.2.1", "2001:db8::1"}, Root: "root.pem", Challenge: "http-01"}
 	data, err := json.Marshal(c)
 	must(err)
 	must(pki.Save(c.path("client.json"), data))
@@ -62,7 +70,7 @@ func TestGOSTLifecycle(t *testing.T) {
 		must(err)
 		request, err := pki.ReadACMERequest(csr, c.Names)
 		must(err)
-		if request.Algorithm != pki.GOST {
+		if request.Algorithm != alg {
 			t.Fatal("not a GOST CSR")
 		}
 		csrBad := bytes.Clone(csr)
@@ -112,24 +120,35 @@ func TestGOSTLifecycle(t *testing.T) {
 	reject("wrong IP", wrong, chain, key)
 	wrong.Names = []string{"other.example.test", c.Names[1], c.Names[2]}
 	reject("wrong DNS", wrong, chain, key)
-	otherKey, err := pki.NewACMEGOSTKey()
+	otherKey, err := pki.NewACMEGOSTKey(alg)
 	must(err)
-	other, err := pki.LoadACMEGOSTKey(otherKey, rootPEM)
+	other, err := pki.LoadACMEGOSTKey(otherKey, rootPEM, alg)
 	must(err)
 	reject("wrong key", c, chain, other)
 	block, _ := pem.Decode(otherKey)
-	clear(block.Bytes[len(block.Bytes)-32:])
-	if _, err = pki.LoadACMEGOSTKey(pem.EncodeToMemory(block), rootPEM); err == nil {
+	size := 32
+	if alg == pki.GOST512 {
+		size = 64
+	}
+	clear(block.Bytes[len(block.Bytes)-size:])
+	if _, err = pki.LoadACMEGOSTKey(pem.EncodeToMemory(block), rootPEM, alg); err == nil {
 		t.Fatal("zero private scalar")
 	}
 	foreign := open("foreign")
-	must(foreign.InitOfflineRoot("Root", pki.GOST, 730, 60, "https://root.example.test/root.crl"))
+	must(foreign.InitOfflineRoot("Root", issuerAlg, 730, 60, "https://root.example.test/root.crl"))
 	raw, err := readPrivate(c.path("privkey.pem"))
 	must(err)
-	alt, err := pki.LoadACMEGOSTKey(raw, foreign.ChainPEM())
+	alt, err := pki.LoadACMEGOSTKey(raw, foreign.ChainPEM(), alg)
 	must(err)
 	reject("untrusted root with same name", c, chain, alt)
 	badAlg := c
+	badAlg.Algorithm = "gost-512"
+	if c.Algorithm == "gost-512" {
+		badAlg.Algorithm = "gost-256"
+	}
+	if _, err = badAlg.certificateKey(true); err == nil {
+		t.Fatal("silently changed GOST key size")
+	}
 	badAlg.Algorithm = "ecdsa"
 	if _, err = badAlg.certificateKey(true); err == nil {
 		t.Fatal("silently changed algorithm")

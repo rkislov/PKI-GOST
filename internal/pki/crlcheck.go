@@ -14,8 +14,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-
-	"github.com/tarantool/go-gostcrypto/gost3410sign"
 )
 
 const maxCRLBytes = 16 * 1024 * 1024
@@ -75,23 +73,8 @@ func matchesIssuer(cert, parent *x509.Certificate) bool {
 
 func verifyGost(parent *x509.Certificate, der []byte) bool {
 	var signed signedObject
-	if decode(der, &signed) != nil || !signed.Algorithm.Algorithm.Equal(oidSign) || signed.Signature.BitLength != 512 {
-		return false
-	}
-	params := signed.Algorithm.Parameters.FullBytes
-	if len(params) != 0 && !bytes.Equal(params, []byte{5, 0}) {
-		return false
-	}
 	var info publicKeyInfo
-	if decode(parent.RawSubjectPublicKeyInfo, &info) != nil {
-		return false
-	}
-	curve, key, err := publicMaterial(info)
-	if err != nil {
-		return false
-	}
-	digest := gostDigest(signed.TBS.FullBytes)
-	return gost3410sign.VerifyDigest(curve, key, digest[:], signed.Signature.Bytes)
+	return decode(der, &signed) == nil && decode(parent.RawSubjectPublicKeyInfo, &info) == nil && info.verify(signed)
 }
 
 func (q CRLQuery) CheckFile(path string) (CRLResult, error) {
