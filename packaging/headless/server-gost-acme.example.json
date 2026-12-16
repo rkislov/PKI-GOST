@@ -1,0 +1,38 @@
+{
+  "origin": "https://issue-gost.pki.example.org",
+  "root_crl_file": "/etc/cus-gost-server/root.crl",
+  "applicant_group": "/PKI/Applicants",
+  "operator_group": "/PKI/Operators",
+  "profiles": [
+    {
+      "id": "nginx-gost",
+      "name": "nginx ГОСТ",
+      "algorithm": "gost-256",
+      "usage": "serverAuth",
+      "days": 30
+    }
+  ],
+  "ocsp_url": "https://issue-gost.pki.example.org/ocsp",
+  "acme": {
+    "profiles": [
+      "nginx-gost"
+    ],
+    "clients": [
+      {
+        "id": "edge-01",
+        "eab_file": "/var/lib/cus-gost-server/edge-01.json",
+        "dns_names": [
+          "web.example.org",
+          "api.example.org"
+        ],
+        "http_01_ips": [
+          "192.0.2.10"
+        ],
+        "dns_01": true,
+        "dns_account_01": false,
+        "tls_alpn_01_ips": [],
+        "ip_addresses": []
+      }
+    ]
+  }
+}
