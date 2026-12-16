@@ -1,0 +1,35 @@
+{
+  "setup_only": true,
+  "ca_admins": [
+    "alice"
+  ],
+  "origin": "https://issue-b.example.org",
+  "root_crl_file": "/etc/cus-gost-server/root.crl",
+  "applicant_group": "cn=pki-applicants,cn=groups,cn=accounts,dc=idm,dc=test",
+  "operator_group": "cn=pki-operators,cn=groups,cn=accounts,dc=idm,dc=test",
+  "profiles": [
+    {
+      "id": "nginx-rsa",
+      "name": "nginx TLS",
+      "algorithm": "rsa",
+      "usage": "serverAuth",
+      "days": 90
+    },
+    {
+      "id": "mtls-ecdsa",
+      "name": "mTLS клиент",
+      "algorithm": "ecdsa",
+      "usage": "clientAuth",
+      "days": 90
+    }
+  ],
+  "machines": [],
+  "directory": {
+    "provider": "freeipa",
+    "url": "ldaps://ipa.idm.test",
+    "base_dn": "dc=idm,dc=test",
+    "ca_file": "/etc/cus-gost-server/ldap-ca.pem",
+    "bind_file": "/etc/cus-gost-server/ldap-bind.json",
+    "publication_id": ""
+  }
+}

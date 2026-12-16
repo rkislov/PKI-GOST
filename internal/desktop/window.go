@@ -656,8 +656,8 @@ func (w *window) showAbout() {
 }
 
 func (w *window) createCA() {
-	d, box := w.form("Создать УЦ", "Создать")
-	w.note(box, "Будет создан самоподписанный корневой сертификат и отдельное хранилище УЦ.")
+	d, box := w.form("Создать сертификат УЦ", "Создать")
+	w.note(box, "Для прямого выпуска конечных сертификатов. Для схемы ROOT → ISSUE выберите «Автономный корень…».")
 	name := w.input(box, "Общее имя УЦ (CN)", "")
 	algorithm := w.algorithm(box, pki.ECDSA)
 	days := w.input(box, "Срок действия, дней", "90")

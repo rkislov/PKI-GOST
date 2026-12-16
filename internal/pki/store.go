@@ -713,3 +713,6 @@ func saveWithMode(path string, data []byte, mode os.FileMode) error {
 	}
 	return replaceFile(f.Name(), path)
 }
+
+// DataDir is the private directory locked for the lifetime of this store.
+func (s *Store) DataDir() string { return s.dir }

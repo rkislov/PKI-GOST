@@ -15,7 +15,7 @@ type publicationStatus struct {
 
 // Caller holds the store lock, or is initializing the server.
 func (s *Server) queuePublication() {
-	if s.publish == nil {
+	if s.publish == nil || !s.directory.Enabled() {
 		return
 	}
 	s.publication.State = "queued"
@@ -34,6 +34,10 @@ func (s *Server) refreshAndQueue() error {
 }
 
 func (s *Server) publishForm(w http.ResponseWriter, r *http.Request, p principal) {
+	if !s.directory.Enabled() {
+		http.NotFound(w, r)
+		return
+	}
 	s.queuePublication()
 	s.finish(w, r, p, "queue-publication", s.settings.Directory.PublicationID, nil)
 }
@@ -56,6 +60,11 @@ func (s *Server) RunPublication(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
+		s.access.RLock()
+		if !s.directory.Enabled() {
+			s.access.RUnlock()
+			continue
+		}
 		s.mu.Lock()
 		ca := s.store.Authority()
 		data := slices.Clone(ca.CRL)
@@ -75,10 +84,15 @@ func (s *Server) RunPublication(ctx context.Context) {
 			s.publication.State = "queued"
 		}
 		s.mu.Unlock()
+		s.access.RUnlock()
 	}
 }
 
-func (s *Server) inventory(w http.ResponseWriter, _ *http.Request, _ principal) {
+func (s *Server) inventory(w http.ResponseWriter, r *http.Request, _ principal) {
+	if s.directory == nil {
+		http.NotFound(w, r)
+		return
+	}
 	inv, err := s.directory.Inspect()
 	if err != nil {
 		s.logger.Error("directory inspection failed", "error", err)

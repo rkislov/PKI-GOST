@@ -18,10 +18,14 @@ func (w *window) addAuthorityPage() {
 	w.caCount = w.meta("", header)
 	bar := w.box(0, 8)
 	w.pack(page, bar, 0, 0, 0)
-	w.styleClass(w.action(bar, "Создать УЦ…", w.createCA), "suggested-action")
-	w.action(bar, "Импорт УЦ из PEM / DER…", w.importAuthority)
-	w.action(bar, "Импорт УЦ из PFX…", w.importPFXAuthority)
+	w.styleClass(w.action(bar, "Создать сертификат УЦ…", w.createCA), "suggested-action")
+	w.action(bar, "Автономный корень…", w.rootMenu)
 	w.action(bar, "Публичные УЦ и ключи…", func() { w.publicAuthorityList("") })
+
+	imports := w.box(0, 8)
+	w.pack(page, imports, 0, 0, 0)
+	w.action(imports, "Импорт УЦ из PEM / DER…", w.importAuthority)
+	w.action(imports, "Импорт УЦ из PFX…", w.importPFXAuthority)
 
 	scroll := w.scroll(0, 0)
 	w.scrollPolicy(scroll, 2, 1)

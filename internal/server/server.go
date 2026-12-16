@@ -29,10 +29,10 @@ import (
 	"github.com/rkislov/PKI-GOST/internal/pki"
 )
 
-//go:embed index.html style.css
+//go:embed index.html setup.html style.css
 var site embed.FS
 
-var page = template.Must(template.ParseFS(site, "index.html"))
+var page = template.Must(template.ParseFS(site, "index.html", "setup.html"))
 
 type Profile struct {
 	ID        string        `json:"id"`
@@ -51,6 +51,9 @@ type Machine struct {
 }
 
 type Config struct {
+	SetupOnly      bool              `json:"setup_only,omitempty"`
+	CAAdmins       []string          `json:"ca_admins,omitempty"`
+	Setup          *Endpoint         `json:"directory_setup,omitempty"`
 	Directory      *directory.Config `json:"directory,omitempty"`
 	Origin         string            `json:"origin"`
 	RootCRLFile    string            `json:"root_crl_file"`
@@ -68,6 +71,9 @@ type principal struct {
 }
 
 type Server struct {
+	access       sync.RWMutex
+	endpoint     *Endpoint
+	revision     string
 	directory    *directory.Client
 	publish      chan struct{}
 	publication  publicationStatus
@@ -83,6 +89,13 @@ func New(store *pki.Store, cfg Config, logger *slog.Logger) (*Server, error) {
 	if u, err := deployment.HTTPS(cfg.Origin); err != nil || u.Path != "" || !filepath.IsAbs(cfg.RootCRLFile) ||
 		cfg.ApplicantGroup == "" || cfg.OperatorGroup == "" || cfg.ApplicantGroup == cfg.OperatorGroup {
 		return nil, errors.New("нужны HTTPS origin, абсолютный путь к CRL корня и две разные группы доступа")
+	}
+	if cfg.SetupOnly {
+		if store.Initialized() || len(cfg.CAAdmins) == 0 {
+			return nil, errors.New("для setup_only нужны пустое хранилище и ca_admins")
+		}
+		svc := &Server{store: store, settings: cfg, logger: logger}
+		return svc, svc.initAccess()
 	}
 	ca := store.Authority()
 	issuer, root, err := pki.IssuingChain(ca.CertificateDER, ca.ChainDER)
@@ -125,20 +138,29 @@ func New(store *pki.Store, cfg Config, logger *slog.Logger) (*Server, error) {
 		}
 	}
 	svc := &Server{store: store, settings: cfg, profiles: profiles, logger: logger, issuer: issuer, root: root}
-	if cfg.Directory != nil {
-		svc.directory, err = directory.New(*cfg.Directory)
-		if err != nil {
-			return nil, err
-		}
-		if err = svc.directory.ValidateRoles(cfg.ApplicantGroup, cfg.OperatorGroup); err != nil {
-			return nil, err
-		}
-		if svc.directory.Enabled() {
-			svc.publish = make(chan struct{}, 1)
-			svc.queuePublication()
-		}
+	return svc, svc.initAccess()
+}
+
+func (s *Server) initAccess() error {
+	if err := s.loadSetup(); err != nil {
+		return err
 	}
-	return svc, nil
+	cfg := s.settings
+	if s.endpoint != nil && !cfg.SetupOnly {
+		s.publish = make(chan struct{}, 1)
+	}
+	if cfg.Directory != nil {
+		client, err := directory.New(*cfg.Directory)
+		if err != nil {
+			return err
+		}
+		if err = client.ValidateRoles(cfg.ApplicantGroup, cfg.OperatorGroup); err != nil {
+			return err
+		}
+		s.directory = client
+		s.queuePublication()
+	}
+	return nil
 }
 
 func (s *Server) verifyRoot() error {
@@ -176,24 +198,34 @@ func identifier(s string) bool {
 
 func (s *Server) Handler() http.Handler {
 	routes := http.NewServeMux()
-	routes.HandleFunc("GET /{$}", s.web(s.home, false))
-	if s.directory != nil {
-		routes.HandleFunc("GET /directory", s.authorized(s.inventory, true))
-	}
-	if s.directory.Enabled() {
+	if s.settings.SetupOnly {
+		routes.HandleFunc("GET /{$}", s.authorized(func(w http.ResponseWriter, r *http.Request, p principal) {
+			s.render(w, "bootstrap", p.login)
+		}, true))
+	} else {
+		routes.HandleFunc("GET /{$}", s.web(s.home, false))
 		routes.HandleFunc("POST /directory/publish", s.web(s.publishForm, true))
 	}
+	routes.HandleFunc("GET /directory", s.authorized(s.inventory, true))
+	routes.HandleFunc("GET /directory/setup", s.authorized(s.setup, true))
+	routes.HandleFunc("POST /directory/setup", s.authorized(s.setup, true))
+	routes.HandleFunc("POST /directory/setup/apply", s.authorized(s.setup, true))
+	routes.HandleFunc("GET /ca/new", s.authorized(s.newIssuer, true))
+	routes.HandleFunc("POST /ca/new", s.web(s.newIssuer, true))
+	routes.HandleFunc("GET /ca/{id}/issuer.csr", s.authorized(s.getIssuerCSR, true))
 	routes.HandleFunc("GET /style.css", s.style)
-	routes.HandleFunc("POST /requests", s.web(s.submitForm, false))
-	routes.HandleFunc("POST /requests/{id}/approve", s.web(s.approve, true))
-	routes.HandleFunc("POST /requests/{id}/reject", s.web(s.reject, true))
-	routes.HandleFunc("GET /requests/{id}/certificate.pem", s.web(s.download, false))
-	routes.HandleFunc("POST /certificates/{serial}/revoke", s.web(s.revoke, true))
-	routes.HandleFunc("POST /crl", s.web(s.refresh, true))
-	routes.HandleFunc("GET /pki/chain.pem", s.chain)
-	routes.HandleFunc("GET /pki/issuer.crl", s.crl)
-	routes.HandleFunc("POST /api/v1/requests", s.api(s.submitAPI))
-	routes.HandleFunc("GET /api/v1/requests/{id}", s.api(s.statusAPI))
+	if !s.settings.SetupOnly {
+		routes.HandleFunc("POST /requests", s.web(s.submitForm, false))
+		routes.HandleFunc("POST /requests/{id}/approve", s.web(s.approve, true))
+		routes.HandleFunc("POST /requests/{id}/reject", s.web(s.reject, true))
+		routes.HandleFunc("GET /requests/{id}/certificate.pem", s.web(s.download, false))
+		routes.HandleFunc("POST /certificates/{serial}/revoke", s.web(s.revoke, true))
+		routes.HandleFunc("POST /crl", s.web(s.refresh, true))
+		routes.HandleFunc("GET /pki/chain.pem", s.chain)
+		routes.HandleFunc("GET /pki/issuer.crl", s.crl)
+		routes.HandleFunc("POST /api/v1/requests", s.api(s.submitAPI))
+		routes.HandleFunc("GET /api/v1/requests/{id}", s.api(s.statusAPI))
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -225,6 +257,17 @@ func (s *Server) authorized(fn action, operator bool) http.HandlerFunc {
 			!strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded")) {
 			http.Error(w, "недопустимый источник формы", http.StatusForbidden)
 			return
+		}
+		if r.Pattern == "POST /directory/setup/apply" {
+			if !slices.Contains(s.settings.CAAdmins, name) {
+				http.Error(w, "нет доступа", http.StatusForbidden)
+				return
+			}
+			s.access.Lock()
+			defer s.access.Unlock()
+		} else {
+			s.access.RLock()
+			defer s.access.RUnlock()
 		}
 		actor := principal{login: name, name: "domain:" + name}
 		var allowed bool
@@ -401,6 +444,9 @@ func (s *Server) crl(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) RefreshDue() error {
+	if s.settings.SetupOnly {
+		return nil
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if time.Until(s.store.Authority().CRLNext) < 24*time.Hour {

@@ -12,6 +12,13 @@
     <div>{{.User}}{{if .Operator}} · оператор УЦ{{end}}</div>
   </header>
   <main>
+    {{if .Operator}}
+    <nav class="tools" aria-label="Администрирование">
+      <strong>Управление УЦ</strong>
+      <a href="/ca/new">Создать сертификат УЦ</a>
+      <a href="/directory/setup">Мастер подключения каталога</a>
+    </nav>
+    {{end}}
     {{if and .Operator .Directory}}
     <section class="directory">
       <div>

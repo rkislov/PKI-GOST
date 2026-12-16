@@ -1,0 +1,87 @@
+{{define "adminHead"}}
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Управление УЦ · ЦУС-ГОСТ</title><link rel="stylesheet" href="/style.css"></head>
+<body><header><strong>ЦУС-ГОСТ</strong><div>{{.User}} · оператор УЦ</div></header>
+<main class="wizard"><a href="/">← К управлению сертификатами</a>
+{{end}}
+{{define "setup"}}
+{{template "adminHead" .}}
+<section>
+<small class="eyebrow">Интеграция с доменом</small>
+<h1>Мастер подключения каталога</h1>
+{{if not .Admin}}<p>Для настройки нужен допуск в списке ca_admins на сервере ЦУС. Обратитесь к администратору сервера.</p>
+{{else if not .Ready}}<p>Сначала закрепите адрес LDAPS, цепочку доверия и файл служебной учётной записи в directory_setup на сервере. См. раздел 28 руководства.</p>
+{{else}}
+<div class="steps"><strong>1 · Подключение и роли</strong><span>→</span><strong>2 · Проверка</strong><span>→</span><strong>3 · Применение</strong></div>
+{{if .Error}}<p class="warning" role="alert">{{.Error}}. Доступ не изменён.</p>{{end}}
+{{if .Reviewed}}
+<h2>Проверка чтения пройдена</h2>
+<p>{{.URL}} · {{.Base}}<br>Оператор — <strong>{{.User}}</strong> · Заявитель — <strong>{{.Applicant}}</strong></p>
+<p class="dn">Группа операторов — {{.Operators}}<br>Группа заявителей — {{.Applicants}}</p>
+<details><summary>Посмотреть объекты каталога ({{len .Nodes}})</summary>
+{{range .Nodes}}<p class="dn">{{.DN}} · {{if .Exists}}доступен{{else}}не найден или скрыт{{end}}</p>{{end}}</details>
+<form method="post" action="/directory/setup/apply">
+<input type="hidden" name="revision" value="{{.Revision}}">
+<input type="hidden" name="base" value="{{.Base}}"><input type="hidden" name="provider" value="{{.Provider}}">
+<input type="hidden" name="applicants" value="{{.Applicants}}"><input type="hidden" name="operators" value="{{.Operators}}">
+<input type="hidden" name="applicant" value="{{.Applicant}}"><input type="hidden" name="publication" value="{{.Publication}}">
+{{if .Publication}}<p class="warning">Проверка чтения не подтверждает права на запись. Проверьте целевые DN выше.</p>
+<label class="tick"><input type="checkbox" name="write" value="yes" required>Разрешаю публикацию УЦ и CRL с именем {{.Publication}}</label>
+{{else}}<p>Только чтение. Автоматическая публикация в LDAP будет отключена.</p>{{end}}
+<label class="tick"><input type="checkbox" name="confirm" value="yes" required>Применить проверку ролей по LDAPS для всех веб-пользователей</label>
+<div class="actions"><button>Применить настройки</button><a href="/directory/setup">Начать заново</a></div>
+</form>
+{{else}}
+<form method="post" action="/directory/setup">
+<input type="hidden" name="revision" value="{{.Revision}}">
+<div class="cols"><label>Тип каталога<select name="provider"><option value="samba">Samba AD</option><option value="freeipa" {{if eq .Provider "freeipa"}}selected{{end}}>FreeIPA</option></select></label>
+<label>Контроллер LDAPS · задан на сервере<input readonly value="{{.URL}}"></label></div>
+<label>Базовый DN<input name="base" required value="{{.Base}}" placeholder="dc=pki,dc=test" maxlength="1024"></label>
+<label>DN группы заявителей<input name="applicants" required value="{{.Applicants}}" placeholder="cn=pki-applicants,cn=Users,dc=pki,dc=test" maxlength="2048"></label>
+<label>DN группы операторов<input name="operators" required value="{{.Operators}}" placeholder="cn=pki-operators,cn=Users,dc=pki,dc=test" maxlength="2048"></label>
+<small>В FreeIPA используйте cn=groups,cn=accounts перед базовым DN. В Samba AD укажите фактический контейнер или OU.</small>
+<div class="cols"><label>Логин заявителя для проверки<input name="applicant" required value="{{.Applicant}}" placeholder="bob" maxlength="256"></label>
+<label>Имя публикации · необязательно<input name="publication" value="{{.Publication}}" placeholder="Пусто — только чтение" maxlength="50"></label></div>
+<small>Проверим группы, права оператора {{.User}} и роль заявителя. Никаких изменений в каталоге.</small>
+<button>Проверить подключение и роли</button>
+</form>
+{{end}}{{end}}
+</section></main></body></html>{{end}}
+
+{{define "issuer"}}
+{{template "adminHead" .}}
+<section>
+<small class="eyebrow">Автономный корень · промежуточный УЦ</small>
+<h1>Создать сертификат УЦ</h1>
+{{if not .Admin}}<p>Запрос создаёт оператор из списка ca_admins. Корневой сертификат создайте на отключённой машине в настольной консоли.</p>
+{{else if .ID}}
+<h2>Запрос для {{.CN}} готов</h2>
+<p class="dn">SHA-256 запроса в DER<br><code>{{.ID}}</code></p>
+<p><a class="download" href="/ca/{{.ID}}/issuer.csr">Скачать issuer.csr</a></p>
+<ol><li>Перенесите только CSR на автономный корень. Сверьте SHA-256 по независимому каналу.</li>
+<li>В настольном приложении откройте «Управление УЦ → Автономный корень → Подписать CSR УЦ».</li>
+<li>Верните подписанную цепочку администратору выпускающего сервера. Для импорта используйте issuer.key в каталоге issuer-<strong class="dn">{{.ID}}</strong> внутри хранилища ЦУС.</li></ol>
+<p>Сохраните эту ссылку для повторного скачивания. Действующий УЦ не изменился.</p>
+{{else}}
+<p>Ключ останется на этом сервере. Скачайте запрос PKCS#10 и передайте на подпись автономному корню. Для каждого издателя нужен свой ключ.</p>
+{{if .Error}}<p class="warning" role="alert">{{.Error}}</p>{{end}}
+<form method="post" action="/ca/new">
+<label>Общее имя выпускающего УЦ (CN)<input name="cn" required maxlength="64" placeholder="ISSUE-A" value="{{.CN}}"></label>
+<label>Алгоритм ключа<select name="algorithm"><option value="ecdsa">ECDSA · P-256</option><option value="rsa">RSA · 2048 бит</option><option value="gost-256">ГОСТ Р 34.10-2012 · 256 бит</option></select></label>
+<label class="tick"><input type="checkbox" name="confirm" value="yes" required>Создать новый ключ в отдельном каталоге на этом сервере</label>
+<button>Создать ключ и CSR</button>
+</form>
+{{end}}</section></main></body></html>{{end}}
+{{define "bootstrap"}}
+<!doctype html><html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Первоначальная настройка · ЦУС-ГОСТ</title><link rel="stylesheet" href="/style.css"></head>
+<body><header><strong>ЦУС-ГОСТ</strong><div>{{.}} · оператор УЦ</div></header>
+<main class="wizard"><section>
+<small class="eyebrow">Первоначальная настройка</small>
+<h1>Управление УЦ</h1>
+<p>На этом сервере ещё нет выпускающего УЦ. Создайте запрос для подписи на автономном корне. Выпуск конечных сертификатов и публикация доступны после установки цепочки.</p>
+<nav class="tools"><a href="/ca/new">Создать сертификат УЦ</a><a href="/directory/setup">Мастер подключения каталога</a></nav>
+</section></main></body></html>{{end}}

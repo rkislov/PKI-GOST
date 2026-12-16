@@ -35,3 +35,21 @@ th { background: #f4f7f4; }
 .directory small { font-size: .88rem; }
 section > form:not(.enroll) { justify-items: start; }
 .dn { overflow-wrap: anywhere; max-width: 39rem; }
+
+.tools, .steps { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; }
+.tools strong { margin-right: auto; }
+.tools a, .download { text-decoration: none; font-weight: 600; background: white; border: 1px solid #bdd4c7; padding: .6rem .9rem; border-radius: .5rem; }
+.tools a:hover, .download:hover { background: #e0f3e7; }
+.wizard { max-width: 52rem; line-height: 1.45; }
+.wizard section, .wizard label, .wizard input, .wizard select { min-width: 0; box-sizing: border-box; }
+.wizard .eyebrow { color: #076451; font-weight: 650; margin: 0 0 .45rem; }
+.wizard h1 { font-size: clamp(1.5rem, 3vw, 2rem); }
+.wizard section > form:not(.enroll) { justify-items: stretch; gap: .9rem; }
+.wizard form button { justify-self: start; padding: .7rem 1rem; }
+.wizard li, .wizard details { margin-bottom: .85rem; }
+.wizard summary { cursor: pointer; color: #075342; }
+.wizard input[readonly] { background: #f4f7f4; }
+.wizard .tick { display: flex; align-items: center; }
+.wizard input[type=checkbox] { accent-color: #096953; flex-shrink: 0; width: 1rem; height: 1rem; }
+.steps { background: #ebf6f0; border-radius: .45rem; color: #076451; padding: .8rem; margin-bottom: 1.3rem; font-size: .9rem; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap: .9rem; }

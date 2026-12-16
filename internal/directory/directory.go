@@ -257,3 +257,28 @@ func (d *Client) Inspect() (Inventory, error) {
 }
 
 func (d *Client) Enabled() bool { return d != nil && d.config.PublicationID != "" }
+
+// CheckGroups verifies both role objects with base searches and no writes.
+func (d *Client) CheckGroups(applicant, operator string) error {
+	if err := d.ValidateRoles(applicant, operator); err != nil {
+		return err
+	}
+	c, err := d.connect()
+	if err != nil {
+		return errors.New("проверьте LDAPS, цепочку доверия и служебную учётную запись")
+	}
+	defer c.Close()
+	base, _ := ldap.ParseDN(d.config.BaseDN)
+	class := "group"
+	if d.config.Provider == "freeipa" {
+		class = "groupOfNames"
+	}
+	for i, dn := range []string{applicant, operator} {
+		parsed, _ := ldap.ParseDN(dn)
+		entry, err := read(c, dn, "objectClass")
+		if !base.AncestorOfFold(parsed) || err != nil || entry == nil || !slices.ContainsFunc(entry.GetEqualFoldAttributeValues("objectClass"), func(v string) bool { return strings.EqualFold(v, class) }) {
+			return fmt.Errorf("проверьте DN и доступ к группе %s", []string{"заявителей", "операторов"}[i])
+		}
+	}
+	return nil
+}
