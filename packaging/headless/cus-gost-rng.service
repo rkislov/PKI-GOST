@@ -1,0 +1,23 @@
+[Unit]
+Description=Mix supplemental hardware randomness into the Linux random pool
+ConditionPathExists=/etc/cus-gost-server/rng.conf
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/cus-gost-server/rng.conf
+ExecStart=/usr/bin/cus-gost-server rng-mix --source ${RNG_SOURCE}
+TimeoutStartSec=10s
+User=root
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+DevicePolicy=closed
+DeviceAllow=/dev/hwrng r
+DeviceAllow=/dev/urandom w
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+InaccessiblePaths=-/var/lib/cus-gost-server -/etc/cus-gost-server
+RestrictAddressFamilies=AF_UNIX

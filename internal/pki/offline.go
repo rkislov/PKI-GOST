@@ -90,7 +90,7 @@ func (s *Store) IssueIntermediate(req Request, days int) (Certificate, error) {
 			return Certificate{}, err
 		}
 		der, err = issueCertificate(asn1.RawValue{FullBytes: parsed.RawSubject}, issuer, public, key,
-			serial, from, until, s.data.Private, 0, nil, Names{}, s.data.CRLURL)
+			serial, from, until, s.data.Private, 0, nil, Names{}, s.data.CRLURL, "")
 		if err != nil {
 			return Certificate{}, err
 		}

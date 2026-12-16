@@ -239,7 +239,7 @@ func keyID(info publicKeyInfo) []byte {
 }
 
 func issueCertificate(subject, issuer asn1.RawValue, subjectKey, issuerKey publicKeyInfo,
-	serial *big.Int, from, until time.Time, private []byte, pathLen int, eku []asn1.ObjectIdentifier, san Names, crlURI string) ([]byte, error) {
+	serial *big.Int, from, until time.Time, private []byte, pathLen int, eku []asn1.ObjectIdentifier, san Names, crlURI, ocspURL string) ([]byte, error) {
 	var extensions extensionSet
 	ca := pathLen >= 0
 	extensions.add(asn1.ObjectIdentifier{2, 5, 29, 19}, true, struct {
@@ -254,6 +254,13 @@ func issueCertificate(subject, issuer asn1.RawValue, subjectKey, issuerKey publi
 		if len(san.DNS)+len(san.IP) != 0 {
 			extensions.add(oidSAN, false, san.generalNames())
 		}
+	}
+	if ocspURL != "" && !ca {
+		type access struct {
+			Method   asn1.ObjectIdentifier
+			Location asn1.RawValue
+		}
+		extensions.add(asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 1, 1}, false, []access{{asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 48, 1}, asn1.RawValue{Class: 2, Tag: 6, Bytes: []byte(ocspURL)}}})
 	}
 	if crlURI != "" {
 		points, err := crlPoint(crlURI)

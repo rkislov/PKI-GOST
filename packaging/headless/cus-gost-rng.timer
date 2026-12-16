@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodic optional hardware RNG mixing for CUS-GOST hosts
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=1min
+AccuracySec=5s
+Unit=cus-gost-rng.service
+
+[Install]
+WantedBy=timers.target

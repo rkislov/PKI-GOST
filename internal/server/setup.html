@@ -85,3 +85,37 @@
 <p>На этом сервере ещё нет выпускающего УЦ. Создайте запрос для подписи на автономном корне. Выпуск конечных сертификатов и публикация доступны после установки цепочки.</p>
 <nav class="tools"><a href="/ca/new">Создать сертификат УЦ</a><a href="/directory/setup">Мастер подключения каталога</a></nav>
 </section></main></body></html>{{end}}
+
+{{define "protocols"}}
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OCSP и ACME · ЦУС-ГОСТ</title><link rel="stylesheet" href="/style.css"></head>
+<body><header><div><strong>ЦУС-ГОСТ</strong>{{.Name}}</div><div>{{.User}} · оператор УЦ</div></header>
+<main class="protocols">
+<a href="/">← К управлению сертификатами</a>
+<h1>OCSP и ACME</h1>
+{{if .Warning}}<p class="warning" role="status">{{.Warning}}</p>{{end}}
+<div class="cols">
+<section class="protocol"><h2>Проверка статуса · OCSP</h2>
+{{if .OCSP}}<code>{{.OCSP}}</code><p>Этот адрес включается в новые сертификаты. Ответ действителен до 10 минут.</p>
+{{else}}<strong>Отключена</strong><p>Для включения задайте ocsp_url в server.json.</p>{{end}}</section>
+<section class="protocol"><h2>Автоматический выпуск · ACME</h2>
+{{if .Directory}}<a href="{{.Directory}}">{{.Directory}}</a><p>Требуется привязка учётной записи по EAB.</p>
+{{else}}<strong>Отключён</strong><p>Задайте профили и клиентов в секции acme файла server.json.</p>{{end}}</section>
+</div>
+{{if .Directory}}
+<section><h2>Клиенты ACME</h2>
+<div class="table"><table><thead><tr><th>Клиент</th><th>Разрешённые DNS-имена</th><th>Проверки</th><th>Аккаунт</th></tr></thead>
+<tbody>{{range .Clients}}<tr><td>{{.ID}}</td><td class="dn">{{.Names}}</td><td>{{.Methods}}</td><td>{{.State}}</td></tr>{{end}}</tbody></table></div>
+<p class="actions">{{range .Profiles}}<span>{{.Name}} · {{.Days}} дн.</span>{{end}}</p>
+</section>
+<section><h2>Последние выпуски ACME</h2>
+{{if .Recent}}<div class="table"><table><thead><tr><th>Имя и серийный номер</th><th>Клиент</th><th>Профиль</th><th>Срок до (UTC)</th><th>Статус</th></tr></thead>
+<tbody>{{range .Recent}}<tr><td><strong>{{.Name}}</strong><small><code>{{.Serial}}</code></small></td><td>{{.Account}}</td><td>{{.Profile}}</td><td>{{.Expires}}</td><td>{{.State}}</td></tr>{{end}}</tbody></table></div>
+<p>Для отзыва найдите серийный номер в разделе <a href="/#issued">«Выданные сертификаты»</a>.</p>
+{{else}}<p>Выпусков пока нет.</p>{{end}}</section>
+{{end}}
+<small>Параметры меняет администратор сервера. После изменения server.json перезапустите службу. См. разделы 42–44 руководства.</small>
+</main></body></html>
+{{end}}

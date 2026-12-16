@@ -83,6 +83,9 @@ func certificateAlgorithm(cert *x509.Certificate) Algorithm {
 }
 
 func validateRequest(der []byte) (*x509.CertificateRequest, publicKeyInfo, Algorithm, error) {
+	return validateCSR(der, false)
+}
+func validateCSR(der []byte, allowEmptyCN bool) (*x509.CertificateRequest, publicKeyInfo, Algorithm, error) {
 	parsed, err := x509.ParseCertificateRequest(der)
 	if err != nil {
 		return nil, publicKeyInfo{}, "", err
@@ -98,7 +101,7 @@ func validateRequest(der []byte) (*x509.CertificateRequest, publicKeyInfo, Algor
 	if err := parsed.CheckSignature(); err != nil {
 		return nil, publicKeyInfo{}, "", err
 	}
-	if _, err := subjectName(parsed.Subject.CommonName); err != nil {
+	if _, err := subjectName(parsed.Subject.CommonName); err != nil && !(allowEmptyCN && parsed.Subject.CommonName == "") {
 		return nil, publicKeyInfo{}, "", err
 	}
 	return parsed, publicKeyInfo{}, algorithm, nil
@@ -155,7 +158,7 @@ func issueRootWithPathLen(cn string, algorithm Algorithm, serial *big.Int, from,
 			return nil, nil, err
 		}
 		der, err := issueCertificate(subject, subject, key.public, key.public, serial, from, until,
-			key.private, pathLen, nil, Names{}, "")
+			key.private, pathLen, nil, Names{}, "", "")
 		return der, key.private, err
 	}
 	key, err := standardKey(algorithm)
@@ -207,7 +210,7 @@ func standardIssuer(data record) (*x509.Certificate, crypto.Signer, error) {
 }
 
 func issueLeaf(data record, parsed *x509.CertificateRequest, public publicKeyInfo, serial *big.Int, from, until time.Time,
-	usages []asn1.ObjectIdentifier, san Names, algorithm Algorithm) ([]byte, error) {
+	usages []asn1.ObjectIdentifier, san Names, algorithm Algorithm, ocspURL string) ([]byte, error) {
 	if data.Algorithm.IsGOST() != algorithm.IsGOST() {
 		return nil, errors.New("для этого запроса выберите УЦ того же семейства: ГОСТ или обычный TLS")
 	}
@@ -217,7 +220,7 @@ func issueLeaf(data record, parsed *x509.CertificateRequest, public publicKeyInf
 			return nil, err
 		}
 		return issueCertificate(asn1.RawValue{FullBytes: parsed.RawSubject}, issuer, public, issuerKey, serial, from,
-			until, data.Private, -1, usages, san, data.CRLURL)
+			until, data.Private, -1, usages, san, data.CRLURL, ocspURL)
 	}
 	issuer, key, err := standardIssuer(data)
 	if err != nil {
@@ -239,6 +242,9 @@ func issueLeaf(data record, parsed *x509.CertificateRequest, public publicKeyInf
 	template := &x509.Certificate{SerialNumber: serial, RawSubject: parsed.RawSubject, Subject: parsed.Subject,
 		NotBefore: from, NotAfter: until, BasicConstraintsValid: true, KeyUsage: usage,
 		ExtraExtensions: []pkix.Extension{eku}, DNSNames: san.DNS, IPAddresses: san.ipAddresses()}
+	if ocspURL != "" {
+		template.OCSPServer = []string{ocspURL}
+	}
 	if data.CRLURL != "" {
 		template.CRLDistributionPoints = []string{data.CRLURL}
 	}

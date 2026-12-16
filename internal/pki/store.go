@@ -108,6 +108,7 @@ type record struct {
 }
 
 type Store struct {
+	ocspURL        string
 	dir            string
 	lock           *os.File
 	data           record
@@ -161,7 +162,10 @@ func Open(dir string) (_ *Store, result error) {
 	return s, nil
 }
 
-func (s *Store) Close() error                { return s.lock.Close() }
+func (s *Store) Close() error { return s.lock.Close() }
+
+// SetOCSPURL configures AIA for subsequent leaf certificates in this process.
+func (s *Store) SetOCSPURL(url string)       { s.ocspURL = url }
 func (s *Store) Initialized() bool           { return len(s.data.CertificateDER) != 0 }
 func (s *Store) Authority() Authority        { return s.data.Authority }
 func (s *Store) CanRevoke() bool             { return s.Initialized() && s.data.CRLNumber > 0 }
@@ -488,6 +492,9 @@ func (s *Store) Issue(req Request, profile Profile, sanText string, days int, pr
 }
 
 func (s *Store) IssueWithEKU(req Request, sanText string, days int, previous string, usages []string) (Certificate, error) {
+	return s.issueWithEKU(req, sanText, days, previous, usages, false)
+}
+func (s *Store) issueWithEKU(req Request, sanText string, days int, previous string, usages []string, acme bool) (Certificate, error) {
 	if s.data.OfflineCRLDays != 0 {
 		return Certificate{}, errors.New("автономный корень выпускает только сертификаты выпускающих УЦ")
 	}
@@ -522,9 +529,16 @@ func (s *Store) IssueWithEKU(req Request, sanText string, days int, previous str
 	if !req.RejectedAt.IsZero() || (previous == "" && req.IssuedSerial != "") {
 		return Certificate{}, errors.New("решение по заявке уже принято")
 	}
-	parsed, key, algorithm, err := validateRequest(req.DER)
+	parsed, key, algorithm, err := validateCSR(req.DER, acme)
 	if err != nil {
 		return Certificate{}, err
+	}
+	if acme {
+		subject, err := subjectName(req.CN)
+		if err != nil {
+			return Certificate{}, err
+		}
+		parsed.RawSubject = subject.FullBytes
 	}
 	if previous != "" {
 		priorFound := false
@@ -558,7 +572,7 @@ func (s *Store) IssueWithEKU(req Request, sanText string, days int, previous str
 	if ca, err := x509.ParseCertificate(s.data.CertificateDER); err == nil && date.Before(ca.NotBefore) {
 		date = ca.NotBefore
 	}
-	der, err := issueLeaf(s.data, parsed, key, serial, date, until, identifiers, san, algorithm)
+	der, err := issueLeaf(s.data, parsed, key, serial, date, until, identifiers, san, algorithm, s.ocspURL)
 	if err != nil {
 		return Certificate{}, err
 	}

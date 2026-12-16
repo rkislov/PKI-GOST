@@ -32,9 +32,13 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("cus-gost-server: команды serve, directory-inspect, issuer-csr, import-issuer, token, root-init, root-sign, root-publish, root-crl и root-revoke")
+		return errors.New("cus-gost-server: команды serve, rng-check, rng-mix, acme-eab, directory-inspect, issuer-csr, import-issuer, token, root-init, root-sign, root-publish, root-crl и root-revoke")
 	}
 	switch args[0] {
+	case "rng-check", "rng-mix":
+		return hardwareRandom(args[0], args[1:])
+	case "acme-eab":
+		return createEAB(args[1:])
 	case "directory-inspect":
 		flags := flag.NewFlagSet("directory-inspect", flag.ContinueOnError)
 		path := flags.String("config", "/etc/cus-gost-server/server.json", "private configuration")

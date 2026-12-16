@@ -51,6 +51,8 @@ type Machine struct {
 }
 
 type Config struct {
+	ACME           *ACMEConfig       `json:"acme,omitempty"`
+	OCSPURL        string            `json:"ocsp_url,omitempty"`
 	SetupOnly      bool              `json:"setup_only,omitempty"`
 	CAAdmins       []string          `json:"ca_admins,omitempty"`
 	Setup          *Endpoint         `json:"directory_setup,omitempty"`
@@ -71,6 +73,7 @@ type principal struct {
 }
 
 type Server struct {
+	acme         *acmeServer
 	access       sync.RWMutex
 	endpoint     *Endpoint
 	revision     string
@@ -137,7 +140,17 @@ func New(store *pki.Store, cfg Config, logger *slog.Logger) (*Server, error) {
 			}
 		}
 	}
+	if err := checkOCSPURL(cfg.OCSPURL); err != nil {
+		return nil, err
+	}
+	store.SetOCSPURL(cfg.OCSPURL)
 	svc := &Server{store: store, settings: cfg, profiles: profiles, logger: logger, issuer: issuer, root: root}
+	if cfg.ACME != nil {
+		svc.acme, err = newACME(svc, *cfg.ACME)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return svc, svc.initAccess()
 }
 
@@ -204,6 +217,7 @@ func (s *Server) Handler() http.Handler {
 		}, true))
 	} else {
 		routes.HandleFunc("GET /{$}", s.web(s.home, false))
+		routes.HandleFunc("GET /protocols", s.authorized(s.protocols, true))
 		routes.HandleFunc("POST /directory/publish", s.web(s.publishForm, true))
 	}
 	routes.HandleFunc("GET /directory", s.authorized(s.inventory, true))
@@ -215,6 +229,9 @@ func (s *Server) Handler() http.Handler {
 	routes.HandleFunc("GET /ca/{id}/issuer.csr", s.authorized(s.getIssuerCSR, true))
 	routes.HandleFunc("GET /style.css", s.style)
 	if !s.settings.SetupOnly {
+		if s.acme != nil {
+			routes.Handle("/acme/", s.acme)
+		}
 		routes.HandleFunc("POST /requests", s.web(s.submitForm, false))
 		routes.HandleFunc("POST /requests/{id}/approve", s.web(s.approve, true))
 		routes.HandleFunc("POST /requests/{id}/reject", s.web(s.reject, true))
@@ -232,6 +249,11 @@ func (s *Server) Handler() http.Handler {
 		// no-referrer makes browsers send Origin: null on form POSTs.
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("Cache-Control", "no-store")
+		// ServeMux canonicalization would corrupt Base64 GET requests containing "//".
+		if s.settings.OCSPURL != "" && !s.settings.SetupOnly && (r.URL.Path == "/ocsp" || strings.HasPrefix(r.URL.Path, "/ocsp/")) {
+			s.ocsp(w, r)
+			return
+		}
 		routes.ServeHTTP(w, r)
 	})
 }

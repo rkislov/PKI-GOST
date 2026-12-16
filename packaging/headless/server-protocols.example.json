@@ -1,0 +1,43 @@
+{
+  "origin": "https://issue-a.pki.example.org",
+  "root_crl_file": "/etc/cus-gost-server/root.crl",
+  "applicant_group": "/PKI/Applicants",
+  "operator_group": "/PKI/Operators",
+  "profiles": [
+    {
+      "id": "nginx-rsa",
+      "name": "nginx TLS",
+      "algorithm": "rsa",
+      "usage": "serverAuth",
+      "days": 90
+    },
+    {
+      "id": "nginx-ec",
+      "name": "nginx ECDSA",
+      "algorithm": "ecdsa",
+      "usage": "serverAuth",
+      "days": 90
+    }
+  ],
+  "ocsp_url": "https://issue-a.pki.example.org/ocsp",
+  "acme": {
+    "profiles": [
+      "nginx-rsa",
+      "nginx-ec"
+    ],
+    "clients": [
+      {
+        "id": "edge-01",
+        "eab_file": "/var/lib/cus-gost-server/edge-01.json",
+        "dns_names": [
+          "web.example.org",
+          "api.example.org"
+        ],
+        "http_01_ips": [
+          "192.0.2.10"
+        ],
+        "dns_01": true
+      }
+    ]
+  }
+}

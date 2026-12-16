@@ -17,6 +17,7 @@
       <strong>Управление УЦ</strong>
       <a href="/ca/new">Создать сертификат УЦ</a>
       <a href="/directory/setup">Мастер подключения каталога</a>
+      <a href="/protocols">OCSP и ACME</a>
     </nav>
     {{end}}
     {{if and .Operator .Directory}}
@@ -60,7 +61,7 @@
       </table></div>{{else}}<p>Заявок пока нет.</p>{{end}}
     </section>
     {{if .Operator}}<section>
-      <h2>Выданные сертификаты</h2>
+      <h2 id="issued">Выданные сертификаты</h2>
       {{if .Certificates}}<div class="table"><table>
         <thead><tr><th>Имя</th><th>Серийный номер</th><th>Срок до (UTC)</th><th>Отзыв</th></tr></thead>
         <tbody>{{range .Certificates}}<tr><td>{{.CN}}</td><td><code>{{.Serial}}</code></td><td>{{.NotAfter.Format "2006-01-02"}}</td>
