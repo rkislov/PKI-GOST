@@ -85,6 +85,7 @@ type gtk struct {
 	scrollPolicy          func(widget, int32, int32)
 	list                  func() widget
 	listInsert            func(widget, widget, int32)
+	activateOnSingleClick func(widget, int32)
 	listRow               func(widget, int32) widget
 	selected              func(widget) widget
 	selectRow             func(widget, widget)
@@ -162,6 +163,7 @@ func loadGTK() (*gtk, error) {
 		{&g.wrapMode, "gtk_label_set_line_wrap_mode"}, {&g.maxLabelWidth, "gtk_label_set_max_width_chars"},
 		{&g.scroll, "gtk_scrolled_window_new"}, {&g.scrollPolicy, "gtk_scrolled_window_set_policy"},
 		{&g.list, "gtk_list_box_new"}, {&g.listInsert, "gtk_list_box_insert"},
+		{&g.activateOnSingleClick, "gtk_list_box_set_activate_on_single_click"},
 		{&g.listRow, "gtk_list_box_get_row_at_index"}, {&g.selected, "gtk_list_box_get_selected_row"},
 		{&g.selectRow, "gtk_list_box_select_row"}, {&g.rowIndex, "gtk_list_box_row_get_index"},
 		{&g.dialog, "gtk_dialog_new"}, {&g.dialogArea, "gtk_dialog_get_content_area"},

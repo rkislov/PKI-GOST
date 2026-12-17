@@ -53,7 +53,7 @@ func TestGTKWindow(t *testing.T) {
 	if g.init(0, 0) == 0 {
 		t.Fatal("GTK could not open display")
 	}
-	w := newWindow(g, space)
+	w := newWindow(g, space, "test")
 	w.on(w.win, "destroy", g.quit)
 	w.show(w.win)
 	w.showPage(pageProfiles)

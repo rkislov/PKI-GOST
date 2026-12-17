@@ -36,6 +36,7 @@ const (
 )
 
 type window struct {
+	version       string
 	journals      map[widget]*journal
 	authorityPage widget
 	*gtk
@@ -72,7 +73,7 @@ type window struct {
 	syncingAuthority                                bool
 }
 
-func Run(space *pki.Workspace) error {
+func Run(space *pki.Workspace, version string) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	g, err := loadGTK()
@@ -82,7 +83,7 @@ func Run(space *pki.Workspace) error {
 	if g.init(0, 0) == 0 {
 		return errors.New("GTK не смог открыть графический сеанс")
 	}
-	w := newWindow(g, space)
+	w := newWindow(g, space, version)
 	w.on(w.win, "destroy", g.quit)
 	w.show(w.win)
 	w.syncPublic(false)
@@ -94,12 +95,13 @@ func Run(space *pki.Workspace) error {
 	return nil
 }
 
-func newWindow(g *gtk, space *pki.Workspace) *window {
+func newWindow(g *gtk, space *pki.Workspace, version string) *window {
 	style := g.style()
 	g.loadStyle(style, stylesheet, -1, 0)
 	g.applyStyle(g.screen(), style, 600)
 	g.unref(style)
 	w := &window{
+		version:  version,
 		journals: make(map[widget]*journal),
 		gtk:      g, space: space, store: space.Active(), win: g.window(0),
 		checks: make(map[[32]byte]checkedCRL), formChanges: make(map[widget]func()),
@@ -240,6 +242,15 @@ func (w *window) addCertificatePage() {
 	w.actions.crlOnline = w.action(crlActions, "Найти CRL в интернете", w.checkOnline)
 	w.actions.crlFile = w.action(crlActions, "Загрузить CRL из файла…", w.checkManual)
 	w.certList = w.makeList(page)
+	w.activateOnSingleClick(w.certList, 0)
+	activate := purego.NewCallback(func(list, row widget, _ uintptr) uintptr {
+		if row != 0 && w.isSensitive(row) != 0 && w.rowIndex(row) >= 0 {
+			w.selectRow(list, row)
+			w.certificateDetails()
+		}
+		return 0
+	})
+	w.signal(w.certList, "row-activated", activate, 0, 0, 0)
 }
 
 func (w *window) showPage(name string) { w.stackSet(w.pages, name) }
@@ -652,11 +663,13 @@ func (w *window) showAbout() {
 	w.windowHeading(d, "О программе")
 	w.transient(d, w.win)
 	w.modal(d, 1)
-	w.size(d, 490, -1)
+	w.size(d, 550, 290)
 	w.styleClass(w.dialogButton(d, "Закрыть", accept), "suggested-action")
 	box := w.dialogArea(d)
 	w.border(box, 24)
 	card := w.card(box, "Центр Управления Сертификатами ГОСТ (ЦУС-ГОСТ)", "", false)
+	w.width(card, 500, -1)
+	w.styleClass(w.note(card, "Версия "+w.version), "section-title")
 	w.note(card, "Автор — Кислов Роман Сергеевич")
 	w.note(card, "Дизайн и иконка — Кислова Алиса Романовна")
 	w.note(card, "Код логики интерфейса — Кислов Ефим Романович")

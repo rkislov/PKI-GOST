@@ -1,5 +1,5 @@
 Name: cus-gost-server
-Version: 0.7.2
+Version: 0.7.3
 Release: alt1
 Summary: Headless CUS-GOST issuing CA
 License: Apache-2.0

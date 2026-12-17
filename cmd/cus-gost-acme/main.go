@@ -31,7 +31,7 @@ import (
 	"golang.org/x/crypto/acme"
 )
 
-const version = "0.7.2"
+const version = "0.7.3"
 
 //go:embed client.example.json
 var example []byte

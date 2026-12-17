@@ -11,7 +11,7 @@ import (
 	"github.com/rkislov/PKI-GOST/internal/pki"
 )
 
-var version = "0.7.2"
+var version = "0.7.3"
 var reportDesktopError = func(error) {}
 
 func main() {
@@ -71,7 +71,7 @@ func run(dir string) error {
 		return err
 	}
 	defer store.Close()
-	return desktop.Run(store)
+	return desktop.Run(store, version)
 }
 
 func defaultWorkspace() (string, error) {
