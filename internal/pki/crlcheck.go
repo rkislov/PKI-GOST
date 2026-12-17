@@ -24,6 +24,7 @@ type CRLQuery struct {
 }
 
 type CRLResult struct {
+	IssuerDER  []byte
 	RevokedAt  time.Time
 	ThisUpdate time.Time
 	NextUpdate time.Time
@@ -32,24 +33,29 @@ type CRLResult struct {
 }
 
 func (s *Store) CRLQuery(item Certificate) (CRLQuery, error) {
+	p := newIssuerPool()
+	p.addStore(s)
+	return p.query(item)
+}
+
+func (w *Workspace) CRLQuery(item Certificate) (CRLQuery, error) {
+	p := newIssuerPool()
+	if err := w.issuers(p); err != nil {
+		return CRLQuery{}, err
+	}
+	return p.query(item)
+}
+
+func (p *issuerPool) query(item Certificate) (CRLQuery, error) {
 	cert, err := x509.ParseCertificate(item.DER)
 	if err != nil {
 		return CRLQuery{}, err
 	}
-	query := CRLQuery{cert: cert}
-	if s.Initialized() {
-		query.addIssuer(s.data.CertificateDER)
+	q := CRLQuery{cert: cert}
+	for _, e := range p.bySubject[string(cert.RawIssuer)] {
+		q.addIssuer(e.Certificate.Raw)
 	}
-	for _, existing := range s.data.Certificates {
-		query.addIssuer(existing.DER)
-	}
-	for _, bundled := range OfficialCatalog() {
-		query.addIssuer(bundled.DER)
-	}
-	for _, chain := range s.data.ChainDER {
-		query.addIssuer(chain)
-	}
-	return query, nil
+	return q, nil
 }
 
 func (q *CRLQuery) addIssuer(der []byte) {
@@ -112,17 +118,17 @@ func (q CRLQuery) check(data []byte, source string) (CRLResult, error) {
 	if list.ThisUpdate.After(now) || !list.NextUpdate.After(now) {
 		return CRLResult{}, errors.New("CRL вышел из срока действия или ещё не действует")
 	}
-	valid := false
+	var issuerDER []byte
 	for _, issuer := range q.issuers {
 		if verifyCRLIssuer(list, issuer) {
-			valid = true
+			issuerDER = issuer.Raw
 			break
 		}
 	}
-	if !valid {
+	if len(issuerDER) == 0 {
 		return CRLResult{}, errors.New("CRL не подписан подтверждённым издателем сертификата")
 	}
-	result := CRLResult{ThisUpdate: list.ThisUpdate, NextUpdate: list.NextUpdate, Source: source, DER: der}
+	result := CRLResult{IssuerDER: issuerDER, ThisUpdate: list.ThisUpdate, NextUpdate: list.NextUpdate, Source: source, DER: der}
 	for _, entry := range list.RevokedCertificateEntries {
 		for _, ext := range entry.Extensions {
 			if ext.Critical || ext.Id.Equal(asn1.ObjectIdentifier{2, 5, 29, 29}) {

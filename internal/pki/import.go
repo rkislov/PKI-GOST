@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 )
 
 const maxCertificateBytes = 512 * 1024
@@ -122,14 +123,36 @@ func (s *Store) ImportCertificate(path string) (Certificate, error) {
 }
 
 func (s *Store) ImportCertificateDER(der []byte) (Certificate, error) {
-	for _, item := range s.data.Certificates {
-		if bytes.Equal(item.DER, der) {
-			return item, nil
-		}
-	}
+	return s.ImportCertificateBundle(der, nil)
+}
+
+// ImportCertificateBundle retains only the selected journal entry and the
+// public issuers that verify it. Reimport can complete a previous leaf-only import.
+func (s *Store) ImportCertificateBundle(der []byte, bundle []*x509.Certificate) (Certificate, error) {
 	parsed, err := x509.ParseCertificate(der)
 	if err != nil {
 		return Certificate{}, fmt.Errorf("не удалось прочитать сертификат X.509: %w", err)
+	}
+	next := s.data
+	if len(bundle) > 0 {
+		pool := newIssuerPool()
+		for _, c := range bundle {
+			pool.add(c, "")
+		}
+		for _, entry := range pool.path(parsed).Entries[1:] {
+			raw := entry.Certificate.Raw
+			if !slices.ContainsFunc(next.FileIssuers, func(der []byte) bool { return bytes.Equal(der, raw) }) {
+				next.FileIssuers = append(next.FileIssuers, raw)
+			}
+		}
+	}
+	for _, existing := range next.Certificates {
+		if bytes.Equal(existing.DER, der) {
+			if len(next.FileIssuers) != len(s.data.FileIssuers) {
+				return existing, s.commit(next)
+			}
+			return existing, nil
+		}
 	}
 	item := DescribeCertificate(parsed)
 	item.External = true
@@ -141,7 +164,6 @@ func (s *Store) ImportCertificateDER(der []byte) (Certificate, error) {
 		item.External = !matchesIssuer(parsed, ca)
 	}
 
-	next := s.data
 	next.Certificates = append(append([]Certificate(nil), next.Certificates...), item)
 	markRevoked(next.Certificates[len(next.Certificates)-1:], next.Baseline)
 	return next.Certificates[len(next.Certificates)-1], s.commit(next)

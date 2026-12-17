@@ -178,3 +178,69 @@ func TestImportCryptoProKeybag(t *testing.T) {
 		})
 	}
 }
+
+func TestPFXJournalPath(t *testing.T) {
+	openssl, err := exec.LookPath("openssl")
+	if err != nil {
+		t.Skip("openssl required to create a PKCS#12 fixture")
+	}
+	dir := t.TempDir()
+	signer, err := Open(filepath.Join(dir, "issuer"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer signer.Close()
+	if err = signer.InitializeWithAlgorithm("External issuer", 90, "", ECDSA); err != nil {
+		t.Fatal(err)
+	}
+	req, key, err := GenerateRequestWithAlgorithm("Client", Client, "", ECDSA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf, err := signer.Issue(req, Client, "", 30, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{"leaf.pem": CertificatePEM(leaf.DER), "ca.pem": signer.ChainPEM(), "key.pem": key} {
+		if err = Save(filepath.Join(dir, name), data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command(openssl, "pkcs12", "-export", "-in", "leaf.pem", "-inkey", "key.pem", "-certfile", "ca.pem", "-passout", "pass:fixture", "-out", "bundle.pfx")
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	bundle, err := OpenPFX(filepath.Join(dir, "bundle.pfx"), []byte("fixture"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewer := filepath.Join(dir, "viewer")
+	w, err := OpenWorkspace(viewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = w.Active().ImportPFX(bundle); err != nil {
+		t.Fatal(err)
+	}
+	bundle.Close()
+	if err = w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	w, err = OpenWorkspace(viewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if w.Active().Initialized() || len(w.Active().Certificates()) != 1 || len(w.Active().data.Private) != 0 {
+		t.Fatal("unexpected signer or extra journal entries")
+	}
+	c, err := x509.ParseCertificate(w.Active().Certificates()[0].DER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := w.CertificatePath(c, nil, nil)
+	if err != nil || !path.Complete || !bytes.Equal(path.PEM(), append(CertificatePEM(leaf.DER), signer.ChainPEM()...)) {
+		t.Fatal("missing issuer after reopening journal")
+	}
+}

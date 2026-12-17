@@ -46,7 +46,7 @@ func (w *window) openCertificateFile() {
 		w.dialogDefault(dialog, accept)
 		w.show(box)
 		for w.dialogRun(dialog) == 1 {
-			imported, err := w.store.ImportCertificateDER(preview.selected().Raw)
+			imported, err := w.store.ImportCertificateBundle(preview.selected().Raw, certs)
 			if err != nil {
 				w.labelText(preview.feedback, err.Error())
 				continue
@@ -110,6 +110,9 @@ func (w *window) addCertificateFilePreview(dialog, box widget, certs []*x509.Cer
 	w.tooltip(file, filename)
 	w.styleClass(file, "section-title")
 	w.pack(header, file, 1, 1, 0)
+	pathButton := w.button("Цепочка…")
+	w.pack(header, pathButton, 0, 0, 0)
+	w.watchForm(pathButton, "clicked", func() { w.showChain(dialog, view.selected(), certs, bundle) })
 	caExport := w.button("Экспорт УЦ…")
 	if bundle != nil {
 		w.buttonSet(caExport, "Извлечь УЦ из PFX…")
@@ -120,6 +123,7 @@ func (w *window) addCertificateFilePreview(dialog, box widget, certs []*x509.Cer
 	release := func() {}
 	view.cleanup = func() {
 		release()
+		delete(w.formChanges, pathButton)
 		delete(w.formChanges, caExport)
 		delete(w.formChanges, view.chain)
 		for _, b := range buttons {
@@ -230,6 +234,9 @@ func (w *window) addCertificateFilePreview(dialog, box widget, certs []*x509.Cer
 			w.buttonSet(pub, "Открытый ключ…")
 		}
 		w.labelText(feedback, "Экспортируется только выбранный сертификат.")
+		if len(certs) > 1 {
+			w.labelText(feedback, "В журнал попадёт выбранный сертификат. Его издатели сохранятся для проверки цепочки.")
+		}
 		if view.key != 0 {
 			if index == 0 {
 				w.labelText(feedback, "Выбран сертификат, соответствующий закрытому ключу.")

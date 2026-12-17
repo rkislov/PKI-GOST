@@ -75,7 +75,13 @@ func TestGTKWindow(t *testing.T) {
 	if selected, ok := w.certificate(); !ok || selected.Serial != cert.Serial {
 		t.Error("issued certificate cannot be selected in GUI")
 	}
+	if w.isSensitive(w.actions.certPath) == 0 {
+		t.Fatal("chain action is disabled")
+	}
 	w.comboSet(w.certFilter, 4)
+	if w.isSensitive(w.actions.certPath) != 0 {
+		t.Fatal("chain action enabled with no certificate")
+	}
 	if len(w.certificates) != 0 {
 		t.Error("external-certificate filter did not update")
 	}

@@ -103,6 +103,7 @@ func (w *window) certificateDetails() {
 	defer w.destroy(d)
 	box = w.certificateScroll(d, box)
 	w.certificateMetadata(box, parsed)
+	w.dialogButton(d, "Цепочка…", 2)
 	w.detail(box, "Серийный номер предыдущего выпуска", cert.Previous)
 	var savedCRL []byte
 	if checked, ok := w.checks[sha256.Sum256(cert.DER)]; ok {
@@ -120,7 +121,12 @@ func (w *window) certificateDetails() {
 		w.meta("Статус отзыва ещё не проверен.", box)
 	}
 	w.show(d)
-	if w.dialogRun(d) == 1 && len(savedCRL) != 0 {
+	result := w.dialogRun(d)
+	for result == 2 {
+		w.showChain(d, parsed, nil, nil)
+		result = w.dialogRun(d)
+	}
+	if result == 1 && len(savedCRL) != 0 {
 		path := w.chooseFile(d, true, "Экспорт проверенного CRL", "issuer.crl")
 		if path != "" {
 			if err := pki.Save(path, savedCRL); err != nil {
@@ -137,7 +143,7 @@ func (w *window) showImportedCertificate(cert pki.Certificate) {
 	w.selectCertificate(cert)
 	w.setStatus("Сертификат добавлен в журнал.")
 	if cert.External && w.crlPending == nil {
-		if q, err := w.store.CRLQuery(cert); err == nil && q.HasOnlineSources() {
+		if q, err := w.space.CRLQuery(cert); err == nil && q.HasOnlineSources() {
 			w.startOnline(cert, q)
 		}
 	}
@@ -184,7 +190,7 @@ func (w *window) checkOnline() {
 	if !ok || w.crlPending != nil {
 		return
 	}
-	query, err := w.store.CRLQuery(cert)
+	query, err := w.space.CRLQuery(cert)
 	if err != nil {
 		w.showError(err)
 		return
@@ -235,7 +241,7 @@ func (w *window) checkManual() {
 	if path == "" {
 		return
 	}
-	query, err := w.store.CRLQuery(cert)
+	query, err := w.space.CRLQuery(cert)
 	var result pki.CRLResult
 	if err == nil {
 		result, err = query.CheckFile(path)

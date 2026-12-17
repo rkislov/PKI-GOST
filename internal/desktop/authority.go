@@ -41,6 +41,7 @@ func (w *window) addAuthorityPage() {
 	w.selectable(w.caFingerprint, 1)
 	actions := w.box(0, 8)
 	w.pack(current, actions, 0, 0, 0)
+	w.actions.caPath = w.action(actions, "Цепочка…", func() { w.showDERChain(w.store.Authority().CertificateDER) })
 	w.actions.chain = w.action(actions, "Экспорт цепочки…", w.exportCA)
 	w.actions.public = w.action(actions, "Сертификат и открытый ключ…", func() {
 		cert, err := x509.ParseCertificate(w.store.Authority().CertificateDER)
@@ -157,7 +158,7 @@ func (w *window) publishNow() {
 
 func (w *window) importAuthority() {
 	d, box := w.form("Импорт УЦ из PEM / DER", "Импортировать")
-	w.note(box, "Для просмотра достаточно сертификата УЦ или открытого ключа PEM. Для выпуска выберите сертификат УЦ и его закрытый ключ.")
+	w.note(box, "Для проверки цепочки и CRL укажите сертификат УЦ. Отдельный открытый ключ подходит для сверки. Для выпуска нужен также закрытый ключ этого УЦ.")
 	cert := w.fileField(d, box, "Сертификат УЦ, цепочка или открытый ключ PEM")
 	public := w.fileField(d, box, "Открытый ключ для сверки с сертификатом (необязательно)")
 	key := w.fileField(d, box, "Закрытый ключ PEM / DER для выпуска")
@@ -181,7 +182,7 @@ func (w *window) importAuthority() {
 				return err
 			}
 			imported = a.Fingerprint()
-			w.setStatus("Импортировано для просмотра. Активный УЦ сохранён.")
+			w.setStatus("Публичная запись сохранена. Выбор подписывающего УЦ не изменился.")
 			return nil
 		}
 		if err := w.space.ImportSigningAuthority(primary, key.path, check, crl.path); err != nil {
@@ -225,9 +226,10 @@ func (w *window) publicAuthorityList(selected string) {
 	}
 	choice, position, release := w.pagedChoice(box, labels, initial)
 	defer release()
-	w.field(box, "Импортировано для просмотра и сверки", choice)
+	w.field(box, "Сохранённые сертификаты УЦ и открытые ключи", choice)
 	content := w.certificateScroll(d, box)
-	w.meta("Эти записи не используются для выпуска и не добавляются в доверенные.", box)
+	explanation := w.meta("", box)
+	chain := w.dialogButton(d, "Цепочка…", 2)
 	export := w.dialogButton(d, "Экспорт…", 1)
 	var card widget
 	update := func() {
@@ -243,9 +245,13 @@ func (w *window) publicAuthorityList(selected string) {
 		w.pack(content, card, 0, 0, 0)
 		w.detail(card, "SHA-256 открытого ключа (SPKI)", a.Fingerprint())
 		if a.Certificate != nil {
+			w.sensitive(chain, 1)
+			w.labelText(explanation, "Сертификат помогает найти издателя и проверить подписи сертификатов и CRL. Закрытого ключа здесь нет. Выпуск недоступен. Системное доверие не меняется.")
 			w.buttonSet(export, "Экспорт УЦ…")
 			w.certificateMetadata(card, a.Certificate)
 		} else {
+			w.sensitive(chain, 0)
+			w.labelText(explanation, "Сохранён только открытый ключ для сравнения отпечатков. Для построения цепочки нужен сертификат УЦ.")
 			w.buttonSet(export, "Открытый ключ PEM…")
 			w.note(card, "В PUBLIC KEY нет имени владельца, срока действия и полномочий УЦ. Импортируйте соответствующий сертификат для дополнения записи.")
 			w.detail(card, "Открытый ключ PEM", string(a.KeyPEM()))
@@ -256,12 +262,22 @@ func (w *window) publicAuthorityList(selected string) {
 	defer delete(w.formChanges, choice)
 	update()
 	w.show(d)
-	for w.dialogRun(d) == 1 {
+	for {
+		response := w.dialogRun(d)
+		if response != 1 && response != 2 {
+			break
+		}
 		i := position()
 		if i < 0 {
 			continue
 		}
 		a := items[i]
+		if response == 2 {
+			if a.Certificate != nil {
+				w.showChain(d, a.Certificate, nil, nil)
+			}
+			continue
+		}
 		if a.Certificate != nil {
 			w.exportPublic(d, a.Certificate, "ca", nil, true)
 			continue
@@ -454,10 +470,16 @@ func (w *window) officialDetails(ca pki.OfficialCA, cert *x509.Certificate) {
 	w.detail(box, "Отпечаток SHA-256", ca.Fingerprint())
 	w.detail(box, "Срок действия", formatDate(cert.NotBefore)+" — "+formatDate(cert.NotAfter))
 	w.pack(box, w.linkButton(ca.Source, "Официальный источник"), 0, 0, 0)
+	w.dialogButton(d, "Цепочка…", 2)
 	w.styleClass(w.dialogButton(d, "Экспорт…", 1), "suggested-action")
 	w.show(d)
-	if w.dialogRun(d) == 1 {
-		w.exportPublic(w.win, cert, "public-ca", nil, false)
+	response := w.dialogRun(d)
+	for response == 2 {
+		w.showChain(d, cert, nil, nil)
+		response = w.dialogRun(d)
+	}
+	if response == 1 {
+		w.exportPublic(d, cert, "public-ca", nil, false)
 	}
 }
 

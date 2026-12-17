@@ -81,7 +81,11 @@ func (p *PFX) SaveTK26(path string, password []byte) error {
 }
 
 func (s *Store) ImportPFX(p *PFX) (Certificate, error) {
-	return s.ImportCertificateDER(p.CertificateDER())
+	certs, err := p.ParseCertificates()
+	if err != nil {
+		return Certificate{}, err
+	}
+	return s.ImportCertificateBundle(p.CertificateDER(), certs)
 }
 
 func (w *Workspace) ImportPFX(p *PFX, crlPath string) error {

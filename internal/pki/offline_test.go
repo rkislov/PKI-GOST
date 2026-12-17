@@ -77,6 +77,17 @@ func TestOfflineHierarchy(t *testing.T) {
 			if err != nil || CheckIssued(parsed, issuer, leafReq.DER) != nil {
 				t.Fatalf("issued certificate was not verifiable when root was offline: %v", err)
 			}
+			pool := newIssuerPool()
+			pool.addStore(online)
+			path := pool.path(parsed)
+			if !path.Complete || len(path.Entries) != 3 || !bytes.Equal(path.PEM(), append(CertificatePEM(leaf.DER), chain...)) {
+				t.Fatal("invalid three-level path")
+			}
+			partial := newIssuerPool()
+			partial.add(issuer, "test")
+			if path := partial.path(parsed); path.Complete || len(path.Entries) != 2 || path.Problem == "" {
+				t.Fatal("missing root not reported")
+			}
 			reopened := open("root")
 			if err := reopened.Revoke(intermediate.Serial, CACompromise); err != nil {
 				t.Fatal(err)

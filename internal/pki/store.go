@@ -99,8 +99,9 @@ type Authority struct {
 
 type record struct {
 	Authority
-	PublicationDir string `json:",omitempty"`
-	OfflineCRLDays int    `json:",omitempty"`
+	FileIssuers    [][]byte `json:",omitempty"`
+	PublicationDir string   `json:",omitempty"`
+	OfflineCRLDays int      `json:",omitempty"`
 	Baseline       []pkix.RevokedCertificate
 	Private        []byte
 	Requests       []Request

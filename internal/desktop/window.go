@@ -49,11 +49,11 @@ type window struct {
 	reqList, certList, presetList                             widget
 	status                                                    widget
 	actions                                                   struct {
-		baseline, chain, crl, refresh, public, private, crlURL       widget
-		publicationSetup, publicationRetry                           widget
-		sign, reject, requestDetails, requestExport                  widget
-		certDetails, certExport, reissue, revoke, crlOnline, crlFile widget
-		presetEdit, presetRequest, presetDelete                      widget
+		baseline, chain, caPath, crl, refresh, public, private, crlURL         widget
+		publicationSetup, publicationRetry                                     widget
+		sign, reject, requestDetails, requestExport                            widget
+		certDetails, certPath, certExport, reissue, revoke, crlOnline, crlFile widget
+		presetEdit, presetRequest, presetDelete                                widget
 	}
 	reqFilter, certFilter, certSearch, presetFilter widget
 	checks                                          map[[32]byte]checkedCRL
@@ -230,6 +230,7 @@ func (w *window) addCertificatePage() {
 	actions := w.box(0, 6)
 	w.pack(page, actions, 0, 0, 0)
 	w.actions.certDetails = w.action(actions, "Сведения…", w.certificateDetails)
+	w.actions.certPath = w.action(actions, "Цепочка…", w.journalChain)
 	w.actions.certExport = w.action(actions, "Экспорт…", w.exportCertificate)
 	w.actions.reissue = w.action(actions, "Перевыпустить…", w.reissue)
 	w.actions.revoke = w.action(actions, "Отозвать…", w.revoke)
@@ -405,11 +406,11 @@ func (w *window) updateButtons() {
 		allowed bool
 	}{
 		{w.actions.baseline, active && w.store.Authority().Imported && !canRevoke},
-		{w.actions.chain, hasCA}, {w.actions.public, hasCA}, {w.actions.crl, w.store.CanRevoke()}, {w.actions.refresh, canRevoke}, {w.actions.private, hasCA}, {w.actions.crlURL, hasCA},
+		{w.actions.chain, hasCA}, {w.actions.caPath, hasCA}, {w.actions.public, hasCA}, {w.actions.crl, w.store.CanRevoke()}, {w.actions.refresh, canRevoke}, {w.actions.private, hasCA}, {w.actions.crlURL, hasCA},
 		{w.actions.publicationSetup, hasCA}, {w.actions.publicationRetry, hasCA && w.store.PublicationDir() != ""},
 		{w.actions.sign, active && pending && w.store.Accepts(req.Algorithm)}, {w.actions.reject, pending},
 		{w.actions.requestDetails, hasRequest}, {w.actions.requestExport, hasRequest},
-		{w.actions.certDetails, hasCert}, {w.actions.certExport, hasCert},
+		{w.actions.certDetails, hasCert}, {w.actions.certPath, hasCert}, {w.actions.certExport, hasCert},
 		{w.actions.reissue, active && hasCert && !cert.External && (cert.Profile != "" || len(cert.ExtendedKeyUsages) > 0)},
 		{w.actions.revoke, canRevoke && hasCert && !cert.External && cert.RevokedAt.IsZero()},
 		{w.actions.crlOnline, hasCert && hasSources && w.crlPending == nil}, {w.actions.crlFile, hasCert},
