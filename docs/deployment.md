@@ -34,7 +34,7 @@
 
 ## Вариант с автономным корнем ЦУС-ГОСТ
 
-В той же топологии можно использовать собственный автономный корень на отдельном Linux-узле. На ROOT установите тот же серверный RPM и используйте только команды `root-*`. Для ГОСТ 256 создайте оба запроса выпускающих УЦ через `issuer-csr --algorithm gost-256`. Для новой иерархии ГОСТ 512 установите версию 0.7.3 на всех узлах и замените `gost-256` на `gost-512` в `root-init` и обоих вызовах `issuer-csr`. Для ACME используйте [пример конфигурации сервера](../packaging/headless/server-gost512-acme.example.json). Для обычного TLS можно использовать `rsa` или `ecdsa`. На ROOT создайте отдельный рабочий каталог владельца ключа с правами 0700 и отдельный каталог для вывода открытых файлов. Команды запускаются администратором ROOT в его закрытом сеансе.
+В той же топологии можно использовать собственный автономный корень на отдельном Linux-узле. На ROOT установите тот же серверный RPM и используйте только команды `root-*`. Для ГОСТ 256 создайте оба запроса выпускающих УЦ через `issuer-csr --algorithm gost-256`. Для новой иерархии ГОСТ 512 установите версию 0.7.4 на всех узлах и замените `gost-256` на `gost-512` в `root-init` и обоих вызовах `issuer-csr`. Для ACME используйте [пример конфигурации сервера](../packaging/headless/server-gost512-acme.example.json). Для обычного TLS можно использовать `rsa` или `ecdsa`. На ROOT создайте отдельный рабочий каталог владельца ключа с правами 0700 и отдельный каталог для вывода открытых файлов. Команды запускаются администратором ROOT в его закрытом сеансе.
 
 ```sh
 cus-gost-server root-init --data-dir /srv/cus-root/private \
@@ -55,7 +55,7 @@ cus-gost-server root-publish --data-dir /srv/cus-root/private --out /srv/cus-roo
 
 ```sh
 sudo apt-get install systemd
-sudo rpm -Uvh ./cus-gost-server-0.7.3-alt1.x86_64.rpm
+sudo rpm -Uvh ./cus-gost-server-0.7.4-alt1.x86_64.rpm
 sudo systemd-sysusers /lib/sysusers.d/cus-gost-server.conf
 sudo install -d -m 0700 -o cus-gost-server -g cus-gost-server /var/lib/cus-gost-server
 sudo install -d -m 0750 -o root -g cus-gost-server /etc/cus-gost-server

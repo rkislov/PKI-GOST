@@ -29,6 +29,8 @@ const (
 
 const (
 	pageAuthority    = "authority"
+	pageImported     = "imported"
+	importedTitle    = "Импортированные УЦ и ключи"
 	pageRequests     = "requests"
 	pageCertificates = "certificates"
 	pageProfiles     = "profiles"
@@ -37,6 +39,7 @@ const (
 
 type window struct {
 	version       string
+	imported      importedPage
 	journals      map[widget]*journal
 	authorityPage widget
 	*gtk
@@ -60,6 +63,8 @@ type window struct {
 	checks                                          map[[32]byte]checkedCRL
 	crlPending                                      chan checkedCRL
 	publicLabels                                    map[string]widget
+	catalogActions                                  map[string]widget
+	addAllAuthorities                               widget
 	publicButtons                                   []widget
 	publicPending                                   chan map[string]string
 	publicCancel                                    context.CancelFunc
@@ -166,6 +171,7 @@ func newWindow(g *gtk, space *pki.Workspace, version string) *window {
 	w.pages = w.stack()
 	w.pack(main, w.pages, 1, 1, 0)
 	w.addAuthorityPage()
+	w.addImportedPage()
 	w.addRequestPage()
 	w.addCertificatePage()
 	w.addProfilesPage()
@@ -192,6 +198,7 @@ func newWindow(g *gtk, space *pki.Workspace, version string) *window {
 	w.syncAuthorityChoice()
 	w.refreshPresets()
 	w.refresh()
+	w.refreshImported("")
 	w.show(w.pages)
 	if w.store.Initialized() {
 		w.showPage(pageRequests)
@@ -242,15 +249,19 @@ func (w *window) addCertificatePage() {
 	w.actions.crlOnline = w.action(crlActions, "Найти CRL в интернете", w.checkOnline)
 	w.actions.crlFile = w.action(crlActions, "Загрузить CRL из файла…", w.checkManual)
 	w.certList = w.makeList(page)
-	w.activateOnSingleClick(w.certList, 0)
+	w.onActivateRow(w.certList, w.certificateDetails)
+}
+
+func (w *window) onActivateRow(list widget, open func()) {
+	w.activateOnSingleClick(list, 0)
 	activate := purego.NewCallback(func(list, row widget, _ uintptr) uintptr {
 		if row != 0 && w.isSensitive(row) != 0 && w.rowIndex(row) >= 0 {
 			w.selectRow(list, row)
-			w.certificateDetails()
+			open()
 		}
 		return 0
 	})
-	w.signal(w.certList, "row-activated", activate, 0, 0, 0)
+	w.signal(list, "row-activated", activate, 0, 0, 0)
 }
 
 func (w *window) showPage(name string) { w.stackSet(w.pages, name) }

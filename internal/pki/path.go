@@ -86,7 +86,7 @@ func (w *Workspace) issuers(p *issuerPool) error {
 		return err
 	}
 	for _, a := range public {
-		p.add(a.Certificate, "Публичные УЦ")
+		p.add(a.Certificate, "Импортированные УЦ")
 	}
 	p.addStore(w.Active())
 	for _, id := range w.ids {

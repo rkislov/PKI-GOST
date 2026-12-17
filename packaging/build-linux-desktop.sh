@@ -7,7 +7,7 @@ if [ "$#" -ne 3 ]; then
 fi
 profile=$1
 binary=$2
-version=0.7.3
+version=0.7.4
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 install -d "$3"
 out=$(CDPATH= cd -- "$3" && pwd)

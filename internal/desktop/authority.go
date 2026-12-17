@@ -20,7 +20,7 @@ func (w *window) addAuthorityPage() {
 	w.pack(page, bar, 0, 0, 0)
 	w.styleClass(w.action(bar, "Создать сертификат УЦ…", w.createCA), "suggested-action")
 	w.action(bar, "Автономный корень…", w.rootMenu)
-	w.action(bar, "Публичные УЦ и ключи…", func() { w.publicAuthorityList("") })
+	w.action(bar, importedTitle, func() { w.showPage(pageImported) })
 
 	imports := w.box(0, 8)
 	w.pack(page, imports, 0, 0, 0)
@@ -182,7 +182,6 @@ func (w *window) importAuthority() {
 				return err
 			}
 			imported = a.Fingerprint()
-			w.setStatus("Публичная запись сохранена. Выбор подписывающего УЦ не изменился.")
 			return nil
 		}
 		if err := w.space.ImportSigningAuthority(primary, key.path, check, crl.path); err != nil {
@@ -194,101 +193,7 @@ func (w *window) importAuthority() {
 		return nil
 	})
 	if imported != "" {
-		w.publicAuthorityList(imported)
-	}
-}
-
-func (w *window) publicAuthorityList(selected string) {
-	items, err := w.space.PublicAuthorities()
-	if err != nil {
-		w.showError(err)
-		return
-	}
-	d, box := w.details("Публичные УЦ и ключи")
-	defer w.destroy(d)
-	if len(items) == 0 {
-		w.note(box, "Пока нет записей. В «Импорт УЦ из PEM / DER» выберите сертификат УЦ или открытый ключ и оставьте поле закрытого ключа пустым.")
-		w.show(d)
-		w.dialogRun(d)
-		return
-	}
-	labels := make([]string, len(items))
-	var initial int32
-	for i, a := range items {
-		name := "Открытый ключ без сертификата"
-		if a.Certificate != nil {
-			name = certificateDisplayName(a.Certificate)
-		}
-		labels[i] = name + " · " + a.Fingerprint()[:12]
-		if a.Fingerprint() == selected {
-			initial = int32(i)
-		}
-	}
-	choice, position, release := w.pagedChoice(box, labels, initial)
-	defer release()
-	w.field(box, "Сохранённые сертификаты УЦ и открытые ключи", choice)
-	content := w.certificateScroll(d, box)
-	explanation := w.meta("", box)
-	chain := w.dialogButton(d, "Цепочка…", 2)
-	export := w.dialogButton(d, "Экспорт…", 1)
-	var card widget
-	update := func() {
-		i := position()
-		if i < 0 {
-			return
-		}
-		a := items[i]
-		if card != 0 {
-			w.destroy(card)
-		}
-		card = w.box(1, 12)
-		w.pack(content, card, 0, 0, 0)
-		w.detail(card, "SHA-256 открытого ключа (SPKI)", a.Fingerprint())
-		if a.Certificate != nil {
-			w.sensitive(chain, 1)
-			w.labelText(explanation, "Сертификат помогает найти издателя и проверить подписи сертификатов и CRL. Закрытого ключа здесь нет. Выпуск недоступен. Системное доверие не меняется.")
-			w.buttonSet(export, "Экспорт УЦ…")
-			w.certificateMetadata(card, a.Certificate)
-		} else {
-			w.sensitive(chain, 0)
-			w.labelText(explanation, "Сохранён только открытый ключ для сравнения отпечатков. Для построения цепочки нужен сертификат УЦ.")
-			w.buttonSet(export, "Открытый ключ PEM…")
-			w.note(card, "В PUBLIC KEY нет имени владельца, срока действия и полномочий УЦ. Импортируйте соответствующий сертификат для дополнения записи.")
-			w.detail(card, "Открытый ключ PEM", string(a.KeyPEM()))
-		}
-		w.show(card)
-	}
-	w.watchForm(choice, "changed", update)
-	defer delete(w.formChanges, choice)
-	update()
-	w.show(d)
-	for {
-		response := w.dialogRun(d)
-		if response != 1 && response != 2 {
-			break
-		}
-		i := position()
-		if i < 0 {
-			continue
-		}
-		a := items[i]
-		if response == 2 {
-			if a.Certificate != nil {
-				w.showChain(d, a.Certificate, nil, nil)
-			}
-			continue
-		}
-		if a.Certificate != nil {
-			w.exportPublic(d, a.Certificate, "ca", nil, true)
-			continue
-		}
-		if path := w.chooseFile(d, true, "Экспорт открытого ключа УЦ", "ca.pub.pem"); path != "" {
-			if err := pki.Save(path, a.KeyPEM()); err != nil {
-				w.showError(err)
-			} else {
-				w.setStatus("Открытый ключ УЦ сохранён.")
-			}
-		}
+		w.showImported(imported)
 	}
 }
 
@@ -382,9 +287,15 @@ func (w *window) exportAuthorityKey() {
 
 func (w *window) addCatalogPage() {
 	page, header := w.page(pageCatalog, "Государственные УЦ")
-	w.meta("Сертификаты PEM и DER входят в пакет. Ссылки для ручной загрузки CRL доступны в сведениях.", header)
+	w.meta("Встроенные сертификаты уже участвуют в проверке цепочек. Добавьте их в раздел «"+importedTitle+"» для быстрого доступа.", header)
 	w.publicLabels = make(map[string]widget)
-	w.publicButtons = append(w.publicButtons, w.action(page, "Обновить списки отзыва", func() { w.syncPublic(true) }))
+	w.catalogActions = make(map[string]widget)
+	bar := w.box(0, 8)
+	w.pack(page, bar, 0, 0, 0)
+	w.addAllAuthorities = w.action(bar, "Добавить все", func() { w.importCatalog(pki.OfficialCatalog()) })
+	w.styleClass(w.addAllAuthorities, "suggested-action")
+	w.publicButtons = append(w.publicButtons, w.action(bar, "Обновить списки отзыва", func() { w.syncPublic(true) }))
+	w.action(bar, importedTitle, func() { w.showPage(pageImported) })
 	w.publicCallback = purego.NewCallback(func(uintptr) uintptr {
 		select {
 		case results := <-w.publicPending:
@@ -427,7 +338,19 @@ func (w *window) addCatalogPage() {
 		w.meta(ca.Edition+" · до "+formatDate(parsed.NotAfter), stack)
 		labelCRL := w.meta("Список отзыва ещё не загружен", stack)
 		w.publicLabels[ca.CRLURL] = labelCRL
-		w.action(row, "Сведения…", func() { w.officialDetails(ca, parsed) })
+		add := w.action(row, "Добавить", func() {
+			for i, a := range w.imported.items {
+				if a.Certificate != nil && parsed.Equal(a.Certificate) {
+					w.showPage(pageImported)
+					w.selectEntry(w.imported.list, i)
+					w.setStatus("Сертификат уже есть в списке. Запись выделена.")
+					return
+				}
+			}
+			w.importCatalog([]pki.OfficialCA{ca})
+		})
+		w.catalogActions[ca.Fingerprint()] = add
+		details := w.action(row, "Сведения…", func() { w.officialDetails(ca, parsed) })
 		button := w.action(row, "Загрузить CRL…", func() {
 			path := w.chooseFile(w.win, false, "Список отзыва в PEM или DER", "")
 			if path == "" {
@@ -440,6 +363,9 @@ func (w *window) addCatalogPage() {
 			}
 			w.labelText(labelCRL, "CRL проверен · до "+list.NextUpdate.Local().Format("02.01.2006 15:04"))
 		})
+		for _, b := range []widget{add, details, button} {
+			w.valign(b, 3)
+		}
 		w.publicButtons = append(w.publicButtons, button)
 	}
 	nav := w.navigation(page)
@@ -455,6 +381,51 @@ func (w *window) addCatalogPage() {
 		w.adjustmentSet(w.scrollAdjustment(scroll), 0)
 	}
 	nav.redraw()
+}
+
+func (w *window) updateCatalogActions() {
+	saved := make(map[string]bool)
+	for _, a := range w.imported.items {
+		if a.Certificate != nil {
+			saved[fmt.Sprintf("%x", sha256.Sum256(a.Certificate.Raw))] = true
+		}
+	}
+	missing := false
+	for fingerprint, button := range w.catalogActions {
+		if saved[fingerprint] {
+			w.buttonSet(button, "Открыть")
+			w.tooltip(button, "Показать сохранённый сертификат в разделе «"+importedTitle+"»")
+		} else {
+			missing = true
+			w.buttonSet(button, "Добавить")
+			w.tooltip(button, "Добавить сертификат в раздел «"+importedTitle+"»")
+		}
+	}
+	w.sensitive(w.addAllAuthorities, bool32(missing))
+}
+
+func (w *window) importCatalog(entries []pki.OfficialCA) {
+	var selected string
+	var failures []error
+	for _, ca := range entries {
+		a, err := w.space.ImportOfficialAuthority(ca)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", ca.Edition, err))
+			continue
+		}
+		if selected == "" {
+			selected = a.Fingerprint()
+		}
+	}
+	if selected != "" {
+		w.showImported(selected)
+		if len(entries) > 1 {
+			w.setStatus(fmt.Sprintf("Сертификатов из каталога в списке: %d из %d. Активный УЦ не изменился.", len(entries)-len(failures), len(entries)))
+		}
+	}
+	if len(failures) > 0 {
+		w.showError(errors.Join(failures...))
+	}
 }
 
 func (w *window) officialDetails(ca pki.OfficialCA, cert *x509.Certificate) {

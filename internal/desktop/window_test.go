@@ -56,6 +56,79 @@ func TestGTKWindow(t *testing.T) {
 	w := newWindow(g, space, "test")
 	w.on(w.win, "destroy", g.quit)
 	w.show(w.win)
+	if len(w.imported.items) != 0 || w.isSensitive(w.imported.chain) != 0 || w.isSensitive(w.imported.export) != 0 {
+		t.Fatal("actions enabled for an empty imported CA list")
+	}
+	caFile := filepath.Join(t.TempDir(), "authority.pem")
+	if err := os.WriteFile(caFile, pki.CertificatePEM(store.Authority().CertificateDER), 0600); err != nil {
+		t.Fatal(err)
+	}
+	lookup, err := gtkLookup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sym, err := lookup("gtk_button_clicked")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var click func(widget)
+	purego.RegisterFunc(&click, sym)
+	catalog := pki.OfficialCatalog()
+	add := w.catalogActions[catalog[1].Fingerprint()]
+	if add == 0 || w.isSensitive(w.addAllAuthorities) == 0 {
+		t.Fatal("missing catalog import actions")
+	}
+	for range 2 {
+		w.showPage(pageCatalog)
+		click(add)
+		got, ok := w.selectedImported()
+		if !ok || got.Certificate == nil || !slices.Equal(got.Certificate.Raw, catalog[1].DER) ||
+			len(w.imported.items) != 1 || w.stackVisible(w.pages) != pageImported {
+			t.Fatal("catalog import or reopening failed")
+		}
+	}
+	w.showPage(pageCatalog)
+	click(w.addAllAuthorities)
+	if len(w.imported.items) != len(catalog) || w.isSensitive(w.addAllAuthorities) != 0 || space.ActiveID() != first {
+		t.Fatal("bulk catalog import must skip duplicates and preserve the signer")
+	}
+	j := w.journals[w.imported.list]
+	w.comboSet(j.size, 0)
+	last := w.imported.items[len(w.imported.items)-1]
+	w.showImported(last.Fingerprint())
+	if got, ok := w.selectedImported(); !ok || got.Fingerprint() != last.Fingerprint() || j.start != 5 ||
+		w.stackVisible(w.pages) != pageImported || w.isSensitive(w.imported.chain) == 0 {
+		t.Fatal("imported CA selection did not follow pagination")
+	}
+	issuer, err := x509.ParseCertificate(store.Authority().CertificateDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyFile := filepath.Join(t.TempDir(), "key.pem")
+	ref := pki.PublicAuthority{SPKI: issuer.RawSubjectPublicKeyInfo}
+	if err := os.WriteFile(keyFile, ref.KeyPEM(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	key, err := space.ImportPublicAuthority(keyFile, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.showImported(key.Fingerprint())
+	if w.isSensitive(w.imported.chain) != 0 || w.isSensitive(w.imported.export) == 0 {
+		t.Fatal("a standalone key can be exported but cannot form a chain")
+	}
+	for range 2 {
+		saved, err := space.ImportPublicAuthority(caFile, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.showImported(saved.Fingerprint())
+	}
+	w.refreshImported("")
+	if got, ok := w.selectedImported(); !ok || got.Certificate == nil || !got.Certificate.Equal(issuer) ||
+		len(w.imported.items) != len(pki.OfficialCatalog())+1 || w.isSensitive(w.imported.chain) == 0 || space.ActiveID() != first {
+		t.Fatal("certificate did not replace the standalone key or changed the signer")
+	}
 	w.showPage(pageProfiles)
 	w.comboSet(w.presetFilter, 1)
 	w.selectRow(w.presetList, w.listRow(w.presetList, 0))

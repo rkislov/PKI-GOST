@@ -71,7 +71,9 @@ func (w *window) drawPage(list widget) {
 	}
 	w.show(list)
 	w.adjustmentSet(w.scrollAdjustment(j.scroll), 0)
-	if list == w.presetList {
+	if list == w.imported.list {
+		w.updateImportedButtons()
+	} else if list == w.presetList {
 		w.updatePresetButtons()
 	} else {
 		w.updateButtons()

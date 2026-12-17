@@ -86,7 +86,7 @@ func TestPublicAuthorityPathAndCRL(t *testing.T) {
 		if (err == nil) != complete {
 			t.Fatalf("unexpected CRL check: %v", err)
 		}
-		if complete && (!bytes.Equal(result.IssuerDER, ca.Raw) || len(path.Entries) != 2 || path.Entries[1].Source != "Публичные УЦ") {
+		if complete && (!bytes.Equal(result.IssuerDER, ca.Raw) || len(path.Entries) != 2 || path.Entries[1].Source != "Импортированные УЦ") {
 			t.Fatal("public issuer missing")
 		}
 		if w.Active().Initialized() || w.Active().CanRevoke() || len(w.Active().Certificates()) != 1 {

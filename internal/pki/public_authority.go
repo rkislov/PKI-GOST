@@ -49,6 +49,10 @@ func readPublicAuthority(path string) (PublicAuthority, error) {
 	if err != nil {
 		return PublicAuthority{}, err
 	}
+	return parsePublicAuthority(data)
+}
+
+func parsePublicAuthority(data []byte) (PublicAuthority, error) {
 	var a PublicAuthority
 	if block, tail, _ := decodeImportPEM(data); block != nil && block.Type == "PUBLIC KEY" {
 		if len(block.Headers) != 0 || len(bytes.TrimSpace(tail)) != 0 {
@@ -89,6 +93,23 @@ func (w *Workspace) ImportPublicAuthority(path, publicPath string) (PublicAuthor
 			return PublicAuthority{}, err
 		}
 	}
+	return w.savePublicAuthority(a)
+}
+
+// ImportOfficialAuthority copies a public certificate into this workspace.
+// Use the same validation, key matching and duplicate checks as file import.
+func (w *Workspace) ImportOfficialAuthority(ca OfficialCA) (PublicAuthority, error) {
+	a, err := parsePublicAuthority(ca.DER)
+	if err != nil {
+		return PublicAuthority{}, err
+	}
+	if a.Certificate == nil {
+		return PublicAuthority{}, errors.New("в каталоге нет сертификата УЦ")
+	}
+	return w.savePublicAuthority(a)
+}
+
+func (w *Workspace) savePublicAuthority(a PublicAuthority) (PublicAuthority, error) {
 	dir := filepath.Join(w.dir, "public-authorities")
 	if err := ensurePrivateDirectory(dir); err != nil {
 		return PublicAuthority{}, err

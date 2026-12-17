@@ -1,7 +1,7 @@
 #!/bin/sh
 # Usage: build-acme.sh linux|windows|macos amd64|arm64 OUTPUT [portable|deb|alt|rpm]
 set -eu
-version=0.7.3
+version=0.7.4
 target=$1
 cpu=$2
 case "$cpu" in

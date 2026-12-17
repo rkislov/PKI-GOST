@@ -1,5 +1,5 @@
 Name: cus-gost-acme
-Version: 0.7.3
+Version: 0.7.4
 Release: %{acme_release}
 Summary: Standalone ACME v2 client for PKI-GOST
 License: Apache-2.0
